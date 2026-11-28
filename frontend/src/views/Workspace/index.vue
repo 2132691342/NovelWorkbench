@@ -10,6 +10,7 @@
   import AiPanel from './AiPanel.vue'
   import ChapterCheckPanel from './ChapterCheckPanel.vue'
   import ChapterEditor from './ChapterEditor.vue'
+  import PublishExportDrawer from './PublishExportDrawer.vue'
   import SnapshotDialog from './SnapshotDialog.vue'
   import WorkspaceTree from './WorkspaceTree.vue'
 
@@ -24,6 +25,7 @@
   const leftCollapsed = ref(false)
   const rightCollapsed = ref(false)
   const snapshotVisible = ref(false)
+  const publishVisible = ref(false)
 
   const editorRef = ref<InstanceType<typeof ChapterEditor> | null>(null)
   const aiPanelRef = ref<InstanceType<typeof AiPanel> | null>(null)
@@ -191,6 +193,12 @@
     ElMessage.success('已替换，正在自动保存')
   }
 
+  /** 打开发布导出：先落盘当前编辑，导出包按库内正文生成 */
+  const openPublish = async () => {
+    await editorRef.value?.flushSave()
+    publishVisible.value = true
+  }
+
   const openSnapshot = async () => {
     if (!currentChapter.value) {
       ElMessage.warning('请先打开一个章节')
@@ -288,6 +296,10 @@
           <Icon icon="mdi:play-circle-outline" :size="15" />
           <span class="ml-4px">本章开跑</span>
         </ElButton>
+        <ElButton size="small" text @click="openPublish">
+          <Icon icon="mdi:download" :size="15" />
+          <span class="ml-4px">发布导出</span>
+        </ElButton>
       </div>
     </header>
 
@@ -344,6 +356,7 @@
       :chapter-ulid="currentChapter?.chapter_ulid ?? ''"
       @restored="handleSnapshotRestored"
     />
+    <PublishExportDrawer v-model:visible="publishVisible" :project-ulid="projectUlid" />
   </div>
 </template>
 

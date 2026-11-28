@@ -25,6 +25,7 @@ type RouterDeps struct {
 	BootstrapAPI  *BootstrapAPI     // AI 开书模块处理器
 	VolumeAPI     *VolumeAPI        // 卷模块处理器
 	ChapterAPI    *ChapterAPI       // 章节模块处理器
+	PublishAPI    *PublishAPI       // 发布导出模块处理器
 	CharacterAPI  *CharacterAPI     // 角色模块处理器
 	LoreAPI       *LoreAPI          // 设定模块处理器
 	KnowledgeAPI  *KnowledgeAPI     // 知识库模块处理器
@@ -79,6 +80,7 @@ func NewRouter(mode string, deps RouterDeps) *gin.Engine {
 	registerBootstrapRoutes(v1, deps.BootstrapAPI)
 	registerVolumeRoutes(v1, deps.VolumeAPI)
 	registerChapterRoutes(v1, deps.ChapterAPI)
+	registerPublishRoutes(v1, deps.PublishAPI)
 	registerCharacterRoutes(v1, deps.CharacterAPI)
 	registerLoreRoutes(v1, deps.LoreAPI)
 	registerKnowledgeRoutes(v1, deps.KnowledgeAPI)
@@ -245,6 +247,12 @@ func registerWorkflowRoutes(rg *gin.RouterGroup, handler *WorkflowAPI) {
 	rg.POST("/workflow/run/resume", handler.RunResume)
 	rg.POST("/workflow/run/cancel", handler.RunCancel)
 	rg.POST("/workflow/run/retry", handler.RunRetry)
+}
+
+// registerPublishRoutes 注册发布导出模块路由（分类表 + 整书发布包）。
+func registerPublishRoutes(rg *gin.RouterGroup, handler *PublishAPI) {
+	rg.GET("/publish/genre/list", handler.GenreList)
+	rg.POST("/publish/export", handler.Export)
 }
 
 // registerChapterRoutes 注册章节路由。

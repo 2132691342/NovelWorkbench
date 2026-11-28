@@ -5,6 +5,7 @@ package service
 
 import (
 	"context"
+	"sort"
 	"strings"
 
 	"github.com/2132691342/NovelWorkbench/backend/internal/domain"
@@ -194,27 +195,75 @@ func (s *WorkflowService) appendSceneBlock(ctx context.Context, builder *strings
 	}
 }
 
-// appendSummaryBlock 追加前情摘要（其他章节，最多 5 条）。
+// appendSummaryBlock 追加前情摘要：优先取紧邻本章之前的章节摘要，不够再补后面的，最多 5 条。
 func (s *WorkflowService) appendSummaryBlock(ctx context.Context, builder *strings.Builder, chapter *domain.ChapterDO) {
 	summaries, err := s.continuityRepo.ListSummariesByProject(ctx, chapter.ProjectULID, "", "")
 	if err != nil || len(summaries) == 0 {
 		return
 	}
+	// 批量跑几十章时「最近创建」不等于「紧邻前文」（重做旧章摘要会插队），按章节排序号取最近的前后章。
+	orderMap := make(map[string]int)
+	if chapterList, err := s.chapterRepo.ListByProject(ctx, chapter.ProjectULID); err == nil {
+		for i := range chapterList {
+			orderMap[chapterList[i].ChapterULID] = chapterList[i].ChapterOrder
+		}
+	}
+	picked := pickNeighborSummaries(summaries, chapter.ChapterULID, orderMap, workflowContextSummaryMax)
+	if len(picked) == 0 {
+		return
+	}
 	var summaryBuilder strings.Builder
-	appended := 0
+	for i := range picked {
+		summaryBuilder.WriteString("- " + truncateRunes(picked[i].SummaryText, workflowContextSummaryRunes) + "\n")
+	}
+	builder.WriteString("\n【前情摘要】\n" + summaryBuilder.String())
+}
+
+// pickNeighborSummaries 按「紧邻本章之前优先、其后补足」挑前情摘要：章序已知按排序号距离排，未知按输入顺序兜底。
+func pickNeighborSummaries(summaries []domain.ChapterSummaryDO, chapterULID string,
+	orderMap map[string]int, limit int) []domain.ChapterSummaryDO {
+	type candidate struct {
+		summary   domain.ChapterSummaryDO
+		before    bool
+		distance  int
+		inputRank int
+	}
+	currentOrder, hasOrder := orderMap[chapterULID]
+	candidateList := make([]candidate, 0, len(summaries))
 	for i := range summaries {
-		if summaries[i].ChapterULID == chapter.ChapterULID {
+		if summaries[i].ChapterULID == chapterULID {
 			continue
 		}
-		summaryBuilder.WriteString("- " + truncateRunes(summaries[i].SummaryText, workflowContextSummaryRunes) + "\n")
-		appended++
-		if appended >= workflowContextSummaryMax {
-			break
+		item := candidate{summary: summaries[i], inputRank: i}
+		if order, ok := orderMap[summaries[i].ChapterULID]; ok && hasOrder {
+			item.before = order < currentOrder
+			if item.before {
+				item.distance = currentOrder - order
+			} else {
+				item.distance = order - currentOrder
+			}
+		} else {
+			item.distance = i // 章序未知时按输入顺序近者优先
 		}
+		candidateList = append(candidateList, item)
 	}
-	if appended > 0 {
-		builder.WriteString("\n【前情摘要】\n" + summaryBuilder.String())
+	sort.SliceStable(candidateList, func(i, j int) bool {
+		if candidateList[i].before != candidateList[j].before {
+			return candidateList[i].before
+		}
+		if candidateList[i].distance != candidateList[j].distance {
+			return candidateList[i].distance < candidateList[j].distance
+		}
+		return candidateList[i].inputRank < candidateList[j].inputRank
+	})
+	if len(candidateList) > limit {
+		candidateList = candidateList[:limit]
 	}
+	picked := make([]domain.ChapterSummaryDO, 0, len(candidateList))
+	for i := range candidateList {
+		picked = append(picked, candidateList[i].summary)
+	}
+	return picked
 }
 
 // matchChapterOutlineNode 按章节名匹配大纲章节点（名称一致优先，其次按序号在同级章节点里取）。

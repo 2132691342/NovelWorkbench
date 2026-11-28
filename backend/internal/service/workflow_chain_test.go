@@ -258,6 +258,27 @@ func TestWorkflowContextChain(t *testing.T) {
 	}
 }
 
+// TestWorkflowSummaryNeighborChain 覆盖前情摘要挑选：紧邻本章之前的章优先、按章序距离排、重做旧章摘要不插队。
+func TestWorkflowSummaryNeighborChain(t *testing.T) {
+	summaryOf := func(chapterULID, text string) domain.ChapterSummaryDO {
+		return domain.ChapterSummaryDO{ChapterULID: chapterULID, SummaryText: text}
+	}
+	// 章序 1/2/39/40/41，当前写第 40 章；输入按「最近创建」倒序，第 2 章摘要刚被重做排最前。
+	orderMap := map[string]int{"CHP_1": 1, "CHP_2": 2, "CHP_39": 39, "CHP_40": 40, "CHP_41": 41}
+	summaries := []domain.ChapterSummaryDO{
+		summaryOf("CHP_2", "第2章"), summaryOf("CHP_39", "第39章"), summaryOf("CHP_41", "第41章"),
+		summaryOf("CHP_40", "本章"), summaryOf("CHP_1", "第1章"),
+	}
+	picked := pickNeighborSummaries(summaries, "CHP_40", orderMap, 2)
+	if len(picked) != 2 || picked[0].ChapterULID != "CHP_39" || picked[1].ChapterULID != "CHP_2" {
+		t.Fatalf("应取紧邻之前的第 39、2 章（跳过本章），实际 %+v", picked)
+	}
+	picked = pickNeighborSummaries(summaries, "CHP_40", map[string]int{}, 3)
+	if len(picked) != 3 || picked[0].ChapterULID != "CHP_2" || picked[2].ChapterULID != "CHP_41" {
+		t.Fatalf("章序未知应按输入顺序近者优先，实际 %+v", picked)
+	}
+}
+
 // TestWorkflowBodyOnlyPromptChain 守住「起草类步骤的输出会被原样写进章节」这条契约：
 // 提示词正文里不能出现要求模型输出分析/清单的字样，否则那些文字会变成章节正文。
 func TestWorkflowBodyOnlyPromptChain(t *testing.T) {

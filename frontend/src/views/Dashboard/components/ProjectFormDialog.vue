@@ -6,6 +6,7 @@
   import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
   import { useI18n } from 'vue-i18n'
   import { createProject, updateProject } from '@/api/project'
+  import { listPublishGenres, type NWPublishGenreVo } from '@/api/publish'
   import type { NWProjectVo } from '@/api/contracts'
 
   const emit = defineEmits<{ saved: [] }>()
@@ -34,16 +35,26 @@
 
   const title = computed(() => (editing.value ? '编辑项目' : '新建项目'))
 
-  const genreOptions = [
-    { value: '', label: '未分类' },
-    { value: 'fantasy', label: '玄幻' },
-    { value: 'scifi', label: '科幻' },
-    { value: 'romance', label: '言情' },
-    { value: 'suspense', label: '悬疑' },
-    { value: 'wuxia', label: '武侠' },
-    { value: 'urban', label: '都市' },
-    { value: 'history', label: '历史' }
-  ]
+  /** 番茄分类表（男频 14 类 + 女频 9 类）：从后端拉取，发布导出按同一张表出文案 */
+  const genreList = ref<NWPublishGenreVo[]>([])
+  const genreGroups = computed(() => {
+    const groupMap = new Map<string, { channel_name: string; genre_list: NWPublishGenreVo[] }>()
+    for (const genre of genreList.value) {
+      const group = groupMap.get(genre.channel_code) ?? { channel_name: genre.channel_name, genre_list: [] }
+      group.genre_list.push(genre)
+      groupMap.set(genre.channel_code, group)
+    }
+    return [...groupMap.values()]
+  })
+
+  const loadGenreList = async () => {
+    if (genreList.value.length > 0) return
+    try {
+      genreList.value = await listPublishGenres()
+    } catch {
+      genreList.value = []
+    }
+  }
 
   const targetWordPresetList = [1500, 2500, 3500, 5000]
 
@@ -53,6 +64,7 @@
 
   /** 打开弹窗：传项目为编辑，不传为新建 */
   const open = (project?: NWProjectVo) => {
+    void loadGenreList()
     editing.value = project ?? null
     activeTab.value = 'basic'
     form.project_name = project?.project_name ?? ''
@@ -122,8 +134,16 @@
           </ElFormItem>
           <div class="project-form__row">
             <ElFormItem label="题材">
-              <ElSelect v-model="form.genre_code" class="project-form__select">
-                <ElOption v-for="item in genreOptions" :key="item.value" :label="item.label" :value="item.value" />
+              <ElSelect v-model="form.genre_code" class="project-form__select" clearable>
+                <ElOption label="未分类" value="" />
+                <ElOptionGroup v-for="group in genreGroups" :key="group.channel_name" :label="group.channel_name">
+                  <ElOption
+                    v-for="item in group.genre_list"
+                    :key="item.genre_code"
+                    :label="item.genre_name"
+                    :value="item.genre_code"
+                  />
+                </ElOptionGroup>
               </ElSelect>
             </ElFormItem>
             <ElFormItem v-if="editing" label="状态">

@@ -215,6 +215,7 @@ func main() {
 	})
 	volumeService := service.NewVolumeService(volumeRepo, chapterRepo, projectRepo, db)
 	chapterService := service.NewChapterService(chapterRepo, volumeRepo, projectRepo, db)
+	publishService := service.NewPublishService(projectRepo, volumeRepo, chapterRepo, userRepo)
 	characterService := service.NewCharacterService(characterRepo, projectRepo, db)
 	loreService := service.NewLoreService(loreRepo, projectRepo)
 	promptService := service.NewPromptService(promptRepo, projectRepo)
@@ -399,6 +400,7 @@ func main() {
 		BootstrapAPI:  api.NewBootstrapAPI(bootstrapService),
 		VolumeAPI:     api.NewVolumeAPI(volumeService),
 		ChapterAPI:    api.NewChapterAPI(chapterService),
+		PublishAPI:    api.NewPublishAPI(publishService),
 		CharacterAPI:  api.NewCharacterAPI(characterService),
 		LoreAPI:       api.NewLoreAPI(loreService),
 		KnowledgeAPI:  api.NewKnowledgeAPI(knowledgeService),

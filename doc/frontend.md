@@ -23,7 +23,7 @@
 | `src/components/` | 通用组件（`Menu`、`ContentWrap`、`CountTo`、`Footer`、`LocaleDropdown`、Logo、Breadcrumb、TagsView、ContextMenu、Collapse、Echart、ConfigGlobal、UserInfo、Backtop、Error） |
 | `src/views/` | 业务页面目录 |
 | `src/views/Workflow/components/` | 工作流页的 7 个组件：`WorkflowReadinessPanel.vue`（九项就绪度）、`WorkflowCreateDialog.vue`（三步向导）、`WorkflowConstraintStep.vue`（第 3 步约束表单）、`WorkflowRunCard.vue`（运行卡片）、`WorkflowRunDrawer.vue`（运行详情抽屉）、`WorkflowReviewPanel.vue`（待审核时的候选正文与通过/退回）、`WorkflowStepTimeline.vue`（按章分组的时间线） |
-| `src/views/Workspace/` | 写作台：`index.vue`（三栏装配与顶栏动作）、`WorkspaceTree.vue`（卷章目录树）、`ChapterEditor.vue`（CodeMirror）、`ChapterCheckPanel.vue`（体检结果）、`AiPanel.vue` + `ChatComposer.vue` / `ChatMessage.vue` / `ComposerPopup.vue` / `ThinkingPanel.vue`（AI 面板与输入区）、`SnapshotDialog.vue`（快照）、`chatStream.ts` / `composerCommands.ts` / `useChatRefs.ts` / `wordCount.ts`（流式解析、斜杠注册表、引用装配、字数） |
+| `src/views/Workspace/` | 写作台：`index.vue`（三栏装配与顶栏动作）、`WorkspaceTree.vue`（卷章目录树）、`ChapterEditor.vue`（CodeMirror）、`ChapterCheckPanel.vue`（体检结果）、`AiPanel.vue` + `ChatComposer.vue` / `ChatMessage.vue` / `ComposerPopup.vue` / `ThinkingPanel.vue`（AI 面板与输入区）、`SnapshotDialog.vue`（快照）、`PublishExportDrawer.vue`（发布导出：要素/体检/章节/全本预览）、`chatStream.ts` / `composerCommands.ts` / `useChatRefs.ts` / `wordCount.ts`（流式解析、斜杠注册表、引用装配、字数） |
 | `src/composables/` | `usePageQuery.ts`（分页列表状态）、`useSSE.ts`（流式请求） |
 | `src/views/Workspace/useChatSessions.ts` | AI 面板的会话与历史装配（会话列表、当前会话、消息加载与增删） |
 | `src/utils/` | `storage.ts`、`time.ts`、`table.ts`（表格行类型还原）、`routerHelper.ts` |

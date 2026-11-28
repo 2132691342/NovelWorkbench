@@ -52,6 +52,13 @@
 | POST | `/chapter/snapshot/restore` | `ChapterSnapshotRestoreREQ` | `ChapterDetailVO` |
 | POST | `/chapter/check` | `ChapterCheckREQ` | `ChapterCheckVO` |
 
+### 1.3.1 发布导出（2 条）
+
+| 方法 | 路径 | 请求 | 响应 data |
+| --- | --- | --- | --- |
+| GET | `/publish/genre/list` | 无 | `[]PublishGenreVO`（番茄 23 分类） |
+| POST | `/publish/export` | `PublishExportREQ` | `PublishExportVO`（要素 + 逐章 + 全本 TXT + 体检清单） |
+
 ### 1.4 角色、设定与关系图（9 条）
 
 | 方法 | 路径 | 请求 | 响应 data |

@@ -27,7 +27,7 @@
 - 不使用 `time.Sleep`；需要顺序时用确定的输入顺序表达。
 - 业务规则写成无依赖纯函数，测试直接驱动，不引入数据库与 mock 框架。
 
-当前规模：**后端 12 个测试文件、23 条用例，前端 1 个测试文件、3 条用例**。全部用例在 1 秒内跑完（后端最慢单包约 0.3 秒，前端约 0.5 秒；`go test ./...` 含编译约 3 秒）。
+当前规模：**后端 13 个测试文件、27 条用例，前端 1 个测试文件、3 条用例**。全部用例在 1 秒内跑完（后端最慢单包约 0.3 秒，前端约 0.5 秒；`go test ./...` 含编译约 3 秒）。
 
 ## 2. 后端
 
@@ -64,8 +64,12 @@ go test -run TestChatAssemblyChain ./internal/service/
 | `internal/service/workflow_chain_test.go` | `TestWorkflowRunChain` | 默认值补齐（字数 / 门禁 / 审核开关）→ 越界拒绝 → 显式关闭审核不被默认值覆盖 → 运行活跃判定 → 章节下标与越界安全 → 模板用途 → 目标章节范围（起草要空白章，打磨/去 AI 味要已有正文） |
 | `internal/service/workflow_chain_test.go` | `TestWorkflowReadinessChain` | 评分边界（无检查项 0、全就绪 100、部分就绪向下取整）→ 数量类未达标保留补齐建议与当前值/目标值、达标后收口 → 文本类空白视为未就绪且不阻塞 → 提示词缺口文案点名具体编码 |
 | `internal/service/workflow_chain_test.go` | `TestWorkflowContextChain` | 上下文总量收敛：未超原样返回、刚好等于上限不省略、超出保留首尾并标注省略字数且总长不失控 |
+| `internal/service/workflow_chain_test.go` | `TestWorkflowSummaryNeighborChain` | 前情摘要挑选：紧邻本章之前的章优先 → 按章序距离排 → 重做旧章摘要不插队、跳过本章 → 章序未知按输入顺序兜底 |
 | `internal/service/workflow_chain_test.go` | `TestWorkflowBodyOnlyPromptChain` | 起草类系统提示词必须禁止过程文字 → 会被写入正文的提示词不得要求先列清单 |
 | `internal/service/workflow_chain_test.go` | `TestWorkflowGateStepChain` | 门禁收口分支（命中 running 门禁行原地更新、缺失才回退插入）→ 定位条件同时锁类型与状态 → 历史数据回退插入分支 |
+| `internal/service/publish_chain_test.go` | `TestPublishGenreChain` | 番茄分类表形状：23 个（男频 14 + 女频 9）、编码唯一、频道合法、名称齐全 |
+| `internal/service/publish_chain_test.go` | `TestPublishFormatChain` | 章节标题剥旧编号按「第N章」重编（含中文数字、空名退化）→ 正文去 Markdown 痕迹（代码围栏整段剔除、# 号留文字、去加粗）→ 全本拼装（要素头在前、逐章按序） |
+| `internal/service/publish_chain_test.go` | `TestPublishIssueChain` | 空书直报 error → 空白章 error / 短章 warn / 重名标题 warn → 缺简介 warn / 缺分类 warn / 草稿状态 info，每条带可执行建议 |
 | `internal/service/model_catalog_chain_test.go` | `TestModelCatalogDedupeChain` | 分组键与唯一索引维度一致 → 保留行优先级（被引用 > 手工创建 > 更新更晚 > ULID 升序）→ 授权迁移只补缺的键 → 默认标记收敛 → 供应商合并优先级 → 跨供应商同名模型并入同一组 → 空名供应商同样合并 |
 | `internal/service/prompt_chain_test.go` | `TestPromptAssetChain` | 播种形状（4 流程 × 2 条 = 8 条 command）→ 编码集合与归属可反查 → 写作类提示词禁过程指令（否则过程文字被写进正文）→ review JSON 契约字段与判定规则齐全 |
 | `internal/service/prompt_chain_test.go` | `TestPromptRetiredChain` | 现行 8 条一律保留 → 旧身份提示词即使编码与任务同名（种类不同）也要删 → 清单外的旧任务编码同样清理 → 身份提示词兜底（无库/查询失败/正文空白）→ 组合系统消息同时含人格与文风 → 走真实服务入口验证兜底 |
@@ -82,7 +86,8 @@ go test -run TestChatAssemblyChain ./internal/service/
 - **访问控制与用户列表角色过滤同文件**。两者都属权限域：前者管角色能做什么，后者管用户列表按角色筛；后者验证查询路径分流（带编码 JOIN / 不带编码不 JOIN），错在「多角色用户重复出行」这类静默错误。
 - **对话装配单文件**。历史注入是装配链的最后一段（装配 → 消息序列 → 历史 → 归档），拆开跑会失去「消息序列里历史确实按原生角色注入」这一关键验证。
 - **检索与索引迁移合并**。两者串在同一次启动与同一次检索请求上，合并后能用一条用例覆盖「建表结构正确 → 切分正确 → 召回正确」；索引迁移会重建已有索引，其断言放在链路末尾，失败时一眼能区分是迁移还是检索。
-- **工作流五条用例同文件**。模板形状、运行参数、就绪度、上下文收敛、门禁收口同属工作流这一条业务链，改引擎时只开一个文件；就绪度与上下文收敛虽然无数据耦合，但都与「开跑前是否真能跑起来」直接相关，分开会让人误以为它们是独立能力。
+- **工作流六条用例同文件**。模板形状、运行参数、就绪度、上下文收敛、前情摘要挑选、门禁收口同属工作流这一条业务链，改引擎时只开一个文件；就绪度与上下文收敛虽然无数据耦合，但都与「开跑前是否真能跑起来」直接相关，分开会让人误以为它们是独立能力。
+- **发布导出三条用例同文件**。分类表、格式规整、发布体检同属「导出稿能不能直接贴进番茄后台」这一条链：分类表是体检判定的输入，格式规整是全本拼装的输入，拆开就验证不了「导出物整体可发」。
 - **模型目录去重单文件**。它决定「删哪一行」，删错会丢授权与历史默认模型；保留行优先级、授权迁移、默认标记收敛、跨供应商同名合并在一次合并事务里逐层依赖，拆开就失去「迁移后默认只剩一个」这一端到端因果。跨供应商同名是线上唯一索引建不起来的直接回归。
 - **提示词资产与身份兜底同文件**。播种、编码归属、下线清理、系统人格兜底串在「启动播种 → 库内取用 → 旧数据清理」这一条链上；写作类禁过程指令与 review JSON 契约是这条链的产出约束——提示词文本错一个字，正文就被污染或工作流解析不出结论。
 - **体检门禁单文件**。`Analyze` 是纯函数，同输入同输出是语言保证，不需要占一行断言；它断言的是「问题分级 → 综合分 → 结论」这一读者直接看到的因果。
