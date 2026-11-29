@@ -1,54 +1,58 @@
 # 自动化工作流
 
-本文说明工作流这一核心能力：它解决什么问题、有哪些模板与步骤类型、一次运行怎么推进、审核门禁如何工作，以及失败与恢复。
+## 1. 定位
 
-工作流是产品的**主路径**：作者准备素材与要求，选模板、填几个参数，AI 按步骤跑完，人只在审核点做「通过 / 退回」。目标是让不熟悉提示词工程的用户也能稳定产出可发布章节。
-
-## 1. 为什么需要工作流
-
-单轮对话解决的是「这一段怎么写」，工作流解决的是「这一批章节怎么稳定产出」。差别在三点：
+工作流把「提示词 + 上下文 + 确定性校验 + 人工审核」编排成有状态任务，解决「这一批章节怎么稳定产出」。
 
 | 维度 | 单轮对话 | 工作流 |
 | --- | --- | --- |
-| 执行者 | 人反复提问、复制、粘贴 | AI 连续执行，人只看结果 |
-| 质量约束 | 靠作者在提示词里临时写 | 字数、体检分、复审结论作为硬门禁 |
-| 可追溯 | 会话历史 | 每章每步恰好一条记录（耗时、输出、指标） |
-| 失败处理 | 人重说一遍 | 步骤失败可重试，整轮可从中断处继续 |
+| 执行者 | 人反复提问、复制、粘贴 | 执行器连续跑，人只在审核点决定 |
+| 质量约束 | 靠作者临时写在提示词里 | 字数、体检分、复审结论作为门禁 |
+| 可追溯 | 会话历史 | 每章每步恰好一条 `workflow_steps` 记录 |
+| 失败处理 | 人重说一遍 | 步骤失败可重试，整轮可从断点继续 |
 
-因此工作流**不是**把提示词堆得更长，而是把「提示词 + 上下文 + 确定性校验 + 人工审核」编排成一条有状态的任务。
+状态与步骤记录落 PostgreSQL 三张表：`workflow_templates`、`workflow_runs`、`workflow_steps`。执行器是进程内 goroutine（`workflowRunner`），步骤定义是代码里的数组，不引入外部编排引擎。
 
-## 2. 模板
+## 2. 模板与步骤类型
 
-模板决定「一次任务跑哪些步骤」。内置三条，覆盖最常见的重复劳动：
+### 2.1 内置模板
 
-| 模板编码 | 名称 | 适用场景 | 步骤 |
+`workflowTemplateSeedList`（`service/workflow_template.go`）定义三条：
+
+| 模板编码 | 名称 | 排序 | 步骤序列 |
 | --- | --- | --- | --- |
-| `chapter_draft` | 逐章成稿 | 空白章节从零写起 | 写正文 → 体检 → 按问题修订 → AI 复审 → 人工审核 → 定稿入库 → 生成摘要 |
-| `chapter_polish` | 存量打磨 | 已有草稿润色提升 | 润色改写 → 体检 → 按问题修订 → 人工审核 → 定稿入库 |
-| `chapter_deai` | 批量去 AI 味 | 入库前批量清洗 | 去 AI 味改写 → 体检 → 人工抽检 → 定稿入库 |
+| `chapter_draft` | 逐章成稿 | 10 | 写正文(`draft`,`chapter`) → 量化体检(`check`) → 按问题修订(`revise`,`polish`,`skip_when_pass`) → AI 复审(`review`,`review`) → 人工审核(`human_review`) → 定稿入库(`apply`) → 生成摘要(`summary`,`summary`) |
+| `chapter_polish` | 存量打磨 | 20 | 润色改写(`draft`,`polish`) → 量化体检(`check`) → 按问题修订(`revise`,`polish`,`skip_when_pass`) → 人工审核(`human_review`) → 定稿入库(`apply`) |
+| `chapter_deai` | 批量去 AI 味 | 30 | 去 AI 味改写(`draft`,`deai`) → 量化体检(`check`) → 人工抽检(`human_review`) → 定稿入库(`apply`) |
 
-模板落库在 `workflow_templates`，`step_schema_json` 存步骤数组。启动时按 `template_code` 同步：编码不存在则插入，存在则用代码里的定义覆盖名称、说明与步骤——**模板结构由代码定义**，避免数据库里的历史模板与执行引擎不匹配。
+`SeedDefaults` 按 `template_code` 同步：不存在则插入（`builtin_flag=true`）；存在且 `step_schema_json`、名称、说明任一不同则覆盖三者与排序号。**模板结构由代码定义**，数据库里的旧模板不会与执行引擎错配。
 
-## 3. 步骤类型
+### 2.2 步骤类型
 
-| 编码 | 名称 | 执行者 | 作用 | 是否消耗模型 |
+`domain.WorkflowStepType*`：
+
+| 编码 | 常量 | 执行者 | 作用 | 消耗模型 |
 | --- | --- | --- | --- | --- |
-| `draft` | 出稿 | AI | 取提示词 + 上下文，生成正文写入候选正文 | ✅ |
-| `check` | 体检 | 服务端 | 对候选正文跑确定性门禁（`ai/check.Analyze`） | — |
-| `revise` | 修订 | AI | 体检不达标时按问题重写；达标则跳过 | ✅ |
-| `review` | 复审 | AI | 输出严格 JSON 结论（pass / revise / block + 分级问题） | ✅ |
-| `human_review` | 人工审核 | 人 | 阻塞运行，等待作者通过或退回 | — |
-| `apply` | 入库 | 服务端 | 候选正文写回章节（覆盖前自动留快照） | — |
-| `summary` | 摘要 | AI | 生成章节摘要写入连续性账本 | ✅ |
+| `draft` | `WorkflowStepTypeDraft` | AI | 取提示词 + 上下文，生成正文写入 `candidate_text` | ✅ |
+| `check` | `WorkflowStepTypeCheck` | 服务端 | `ai/check.Analyze` 确定性体检，产出分数与结论 | — |
+| `revise` | `WorkflowStepTypeRevise` | AI | 与 `draft` 同一条代码路径，`skip_when_pass=true` 时达标跳过 | ✅ |
+| `review` | `WorkflowStepTypeReview` | AI | 输出严格 JSON 结论（`parseReviewVerdict` 容错） | ✅ |
+| `human_review` | `WorkflowStepTypeHumanReview` | 人 | 阻塞运行，等待通过或退回 | — |
+| `summary` | `WorkflowStepTypeSummary` | AI | 生成摘要写入 `chapter_summaries`（`pending`） | ✅ |
+| `apply` | `WorkflowStepTypeApply` | 服务端 | 候选正文写回章节（覆盖前留快照） | — |
+
+步骤定义 `WorkflowStepDefDTO` 字段：`step_type_code`、`step_name`、`prompt_code`、`max_attempts`、`skip_when_pass`、`human_gate_flag`。执行器按 `step_type_code` 分支，`prompt_code` 为空时回退到运行参数或默认编码（`firstNonEmpty(stepDef.PromptCode, params.DraftPromptCode, "chapter")`）。`max_attempts` 与 `human_gate_flag` 是模板上的声明字段：执行器不按 `max_attempts` 自动重试（失败即 `failRun`，重试走 `POST /workflow/run/retry`），门禁判定只看 `step_type_code == human_review` 与 `review_gate_flag`；落库的 `attempt_count` 恒为 1。
+
+步骤状态 `domain.WorkflowStepStatus*`：`queued`、`running`、`success`、`failed`、`skipped`、`rejected`。
 
 关键设计：
 
-- **候选正文与章节正文分离**。AI 产出先落在运行的 `candidate_text`，只有 `apply` 步骤或人工审核通过才写回章节。这样「AI 写坏了」不会污染作品数据。
-- **体检是确定性的**。同一段正文永远得到同一个分数，作者可以自己验证门禁是否合理，不必相信模型的主观判断。
-- **修订按需触发**。`skip_when_pass=true` 的修订步骤在体检达标时记为「跳过」，不浪费模型调用。
-- **起草类步骤只收正文**。出稿与修订步骤用专门的系统提示词（`workflowBodyOnlySystemPrompt`）要求「只输出可直接入库的正文，不要分析、清单、改动说明」，因为这段输出会被原样写进章节。提示词资产本身也受一条回归测试约束（`TestWorkflowBodyOnlyPromptChain`）：会被写入正文的提示词不得要求先列清单。
+- **候选正文与章节正文分离**。AI 产出落在 `workflow_runs.candidate_text`，只有 `apply` 步骤或审核通过才写回 `chapters`。
+- **体检确定性**。同一段正文永远得到同一分数，作者可自行验证门禁。
+- **修订按需触发**。`skip_when_pass=true` 且上一步体检分 ≥ `gate_score` 时记 `skipped`，不浪费模型调用。
+- **起草类只收正文**。`draft`/`revise` 用 `workflowBodyOnlySystemPrompt` 作系统消息；`review`/`summary` 用 `workflowGenericSystemPrompt`。
 
-## 4. 一次运行的推进
+## 3. 一次运行的推进
 
 ```mermaid
 stateDiagram-v2
@@ -56,184 +60,241 @@ stateDiagram-v2
   queued --> running: 执行器取到任务
   running --> running: 本章步骤推进
   running --> waiting_review: 到达人工审核门禁
-  waiting_review --> running: 审核通过（先入库再继续）
-  waiting_review --> queued: 审核退回（带意见重跑本章）
+  waiting_review --> queued: 审核通过（先入库，步骤下标 +1）
+  waiting_review --> queued: 审核退回（下标归零，带意见重跑）
   running --> succeeded: 全部章节完成
-  running --> failed: 步骤失败
+  running --> failed: 步骤失败或章节不存在
   running --> paused: 步骤边界响应暂停
   paused --> queued: 继续
+  queued --> canceled: 取消
   running --> canceled: 取消
+  waiting_review --> canceled: 取消
+  paused --> canceled: 取消
   failed --> queued: 重试
+  failed --> canceled: 取消
 ```
+
+状态名与 `domain.WorkflowRunStatus*` 一致：`queued` / `running` / `waiting_review` / `succeeded` / `failed` / `canceled` / `paused`。`isWorkflowRunActive` 只把 `queued`、`running`、`waiting_review` 视为活跃（可暂停）。
+
+`Cancel` 的判据是「非 `succeeded` 且非 `canceled`」：它直接写 `canceled` + `finished_at` 并落审计，不等执行器；执行器在下一次 `stopRequested` 检查时看到 `cancel_requested_flag` 后退出，已入库章节保留。`Pause` 则只置 `pause_requested_flag`，状态变更由执行器在步骤边界完成。
 
 推进细节：
 
-1. **创建**：`POST /workflow/run/create` 按模板用途解析目标章节（见下），收敛参数，落库运行与章节列表，`auto_start_flag=true` 时立即调度。
+1. **创建**：`POST /workflow/run/create` → `mustOwnProject` → 模板存在且启用 → `normalizeWorkflowParams` → `resolveChapterList` → 落库运行（`trace_id` 取 `X-Request-ID`，缺省新建 `TRC_`）→ `auto_start_flag` 为真时 `runner.start`。
+2. **总时长**：`workflowRunMinTimeout = 60min` + 章节数 × `workflowRunPerChapter = 20min`，`context.WithTimeout` 包住整次执行。
+3. **逐章**：`executeRun` 从 `current_index` 循环；`runChapter` 从 `current_step_index` 开始（审核恢复时不清零），每完成一步更新 `current_step_index`，本章全部完成后 `current_index + 1`、`finished_chapter_count` 前进、清空 `candidate_text` 与 `feedback_text`。
+4. **审核门禁**：到达 `human_review` 且 `review_gate_flag` 为真时，`enterReviewGate` 插入一行 `running` 步骤并置运行 `waiting_review`，执行器 `return`（不占 goroutine）。`review_gate_flag` 为假时该步 `continue` 跳过。
+5. **审核通过**：`Approve` → `applyCandidate`（留快照 + 写回 + 字数账目）→ `closeGateStep` 把门禁行原地改 `success` → 置 `queued`、`current_step_index + 1`、清 `candidate_text` → `runner.resume`。
+6. **审核退回**：`Reject` → `closeGateStep` 改 `rejected` 并写退回意见 → 置 `queued`、`current_step_index = 0`、写 `feedback_text`、清候选与 `error_message` → `runner.start`。下一轮起草把意见拼进 `user_input`：「审核退回意见（必须解决）：…」。
+7. **完成**：`finishRun` 置 `succeeded`、`finished_chapter_count = total_chapter_count`、写 `finished_at`，发站内通知（`notification_type_code = task`，`ref_type_code = workflow_run`）。
 
-   **一键开跑** `POST /workflow/run/quick_start` 是同一套创建逻辑的薄封装：作者只给 `project_ulid`，
-   字数 / 门禁分 / 审核开关 / 整体要求全部取项目上的 `auto_*` 默认值，模板按目标章节现状自动判断
-   （有空白章或指定了新建章数 → `chapter_draft`；全是成稿 → `chapter_polish`）。前端在自动化页顶部放一个「一键开跑」按钮，
-   跑完直接打开运行抽屉。这是产品主路径：**作者不需要懂模板差异与参数含义，只需要确认「要跑哪本书」**。
-   素材缺口不阻塞开跑，但会把未就绪的阻塞项前 3 条建议随响应带回，前端用 warning 提示「产出可能偏离你的设定」。
+同一运行不并发执行：`workflowRunner.activeSet` 去重，重复 `start` 直接忽略。
 
-   | 模板 | 未显式指定章节时取哪些章 | 都没有时 |
-   | --- | --- | --- |
-   | `chapter_draft` | 项目内空白章 | 按 `new_chapter_count` 新建（0 则报错说明） |
-   | `chapter_polish` / `chapter_deai` | 项目内已有正文的章节 | 报错说明「本模板处理已有正文」 |
+## 4. 参数与项目默认值
 
-   这条区分不能省：让去 AI 味默认指向空白章会空跑一遍，让逐章成稿默认指向已有正文会覆盖作者写好的内容。
-2. **逐章执行**：`runChapter` 从 `current_step_index` 开始跑本章剩余步骤，每完成一步更新 `current_step_index`，全部步骤完成后 `current_index + 1`。
-3. **审核门禁**：到达 `human_review` 步骤时，记录一条「等待审核」步骤并把运行置为 `waiting_review`，执行器退出（不占用 goroutine）。
-4. **审核通过**：`POST /workflow/run/approve` 先把候选正文写回章节（含快照与字数账目），再把**进入门禁时写的那行步骤原地更新为 `success`**（写入审核意见与耗时），然后从门禁的下一步继续。
-5. **审核退回**：`POST /workflow/run/reject` 把同一行门禁步骤原地更新为 `rejected`（写入退回意见），清空候选正文与步骤下标，把退回意见写进 `feedback_text`，下一轮起草会把意见注入提示词。
-6. **完成**：所有章节跑完后置 `succeeded`，发出站内通知。
+### 4.1 运行参数
 
-## 5. 参数
+`WorkflowRunParamsDTO`，`normalizeWorkflowParams` 收敛：
 
-| 参数 | 默认 | 范围 | 作用 |
+| 字段 | 缺省 | 合法区间 | 作用 |
 | --- | --- | --- | --- |
-| `target_word_count` | 2500 | 300-20000 | 每章目标字数，写进起草提示词的 `{{user_input}}` |
-| `gate_score` | 80 | 60-100 | 体检通过分；低于此分的章节会触发修订步骤 |
-| `review_gate_flag` | true | — | 是否保留人工审核门禁；关闭后 AI 直通入库 |
-| `new_chapter_count` | 0 | 0-50 | 无可用章节时新建几章（挂到最后一卷） |
-| `chapter_ulid_list` | 空 | — | 显式指定目标章节，优先于空白章探测 |
-| `extra_requirement_text` | 空 | ≤1000 字 | 作者补充要求，拼进起草提示词 |
-| `model_ulid` | 空 | — | 指定模型；空则用发起人的默认模型 |
-| `draft_prompt_code` / `revise_prompt_code` / `review_prompt_code` | 模板默认 | — | 覆盖步骤使用的提示词 |
+| `target_word_count` | `workflowDefaultTargetWords = 2500` | 300–20000 | 拼进起草 `user_input`：「本章目标 N 字左右。」 |
+| `gate_score` | `workflowDefaultGateScore = 80` | 60–100 | 体检分达此值则 `skip_when_pass` 的修订步骤跳过 |
+| `review_gate_flag` | `true`（nil 时补 true） | — | 是否保留人工审核门禁 |
+| `new_chapter_count` | 0 | 0–50 | 无空白章时新建几章 |
+| `chapter_ulid_list` | 空 | — | 显式指定目标章节，优先于自动探测 |
+| `extra_requirement_text` | 空 | 截断 1000 字（`pkg.TruncateText`） | 作者补充要求 |
+| `model_ulid` | 空 | — | 空则用发起人默认模型 |
+| `system_prompt_code` | 空 | — | 定义在参数里，执行引擎当前不读取（起草/修订固定用 `workflowBodyOnlySystemPrompt`，复审与摘要用 `workflowGenericSystemPrompt`） |
+| `draft_prompt_code` | 空 | — | `draft`/`revise` 步骤的兜底提示词编码（步骤自带 `prompt_code` 时优先） |
+| `revise_prompt_code` | 空 | — | 定义在参数里，执行引擎当前不读取（修订步骤走 `stepDef.PromptCode`，为空时回退 `draft_prompt_code` 再回退 `chapter`） |
+| `review_prompt_code` | 空 | — | `review` 步骤的兜底提示词编码 |
 
-参数在创建时收敛并固化到 `params_json`，执行期只读——运行中途改参数会让已完成章节与后续章节标准不一致。
+参数在创建时固化到 `params_json`，执行期只读——中途改参数会让已完成章节与后续章节标准不一致。
 
-**项目级默认值**（`projects` 表）：`auto_target_word_count`、`auto_gate_score`、`auto_review_gate_flag`、`auto_requirement_text`。
-作者在「项目编辑 → 自动化默认值」里定一次，之后一键开跑与开跑向导都拿它作初值；请求里显式给出同名字段即覆盖，
-不会写回项目。`auto_requirement_text` 是长期约束，一键开跑时与本次的 `extra_requirement_text` 合并（项目要求在前）。
+### 4.2 目标章节解析
 
-## 6. 上下文装配
+`resolveChapterList` 按模板用途分流（`templateNeedsWrittenChapter`）：
 
-每一步 AI 调用都自带上下文，作者不需要手工 @ 引用：
-
-| 来源 | 内容 | 上限 |
+| 模板 | 未显式指定章节时 | 都没有时 |
 | --- | --- | --- |
-| 项目简介与文风 | `projects.synopsis_text` / `style_text` | 全量 |
-| 项目整体要求 | 运行参数 `extra_requirement_text`（作者补充） | 1000 字 |
-| 本章信息 | 章节序号、章节名、章节梗概 | 全量 |
-| 人物关系 | 本项目关系边「谁—关系—谁（备注）」 | 20 条，每条 40 字 |
-| 世界观设定 | 按 `lore_type_code` 取设定（跳过创作笔记 `note`） | 8 条，每条 120 字 |
-| 章节要求 | 匹配本章的大纲章节点概要；匹配不到则退到所属卷的卷节点 | 600 字 |
-| 场景卡 | 本章 `detailed_scenes` | 3 条，每条 150 字 |
-| 前情摘要 | 紧邻本章之前的章节 `chapter_summaries` 优先，不足 5 条再补后面的 | 每条 300 字 |
-| 待回收伏笔 | 未回收的 `foreshadow_hooks`（最多 5 条） | 每条 120 字 |
-| 当前正文 | 候选正文，无候选时用库内正文 | 6000 字（保留首尾） |
+| `chapter_draft` | 项目内空白章（`content_text` 为空） | 按 `new_chapter_count` 新建；为 0 报错「项目内没有空白章节」 |
+| `chapter_polish` / `chapter_deai` | 项目内已有正文的章节 | 报错「项目内还没有写好的章节：本模板处理已有正文」 |
 
-每块带小标题（`【人物关系】`、`【世界观设定】`、`【章节要求】` 等），取不到就整块跳过，不让缺素材变成运行失败。除正文外的各块合计控制在 3000 字以内。
+`createBlankChapters` 把新章挂到最后一卷（无卷则先建「第一卷」），章名 `第 N 章`、`chapter_status = draft`。
 
-正文收敛刻意宽松：宁可上下文长，也不把成段素材压成摘要句。超出 6000 字时保留首 60% 与尾 40%，中间标注省略字数。
+显式传入的 `chapter_ulid_list` 先校验每个章节属于该项目，否则 `ERR_INVALID_PARAM`「章节不属于该项目」。
 
-**一次跑几十章时的上下文滚动**：上下文是「每步现装」的，不是把整本书塞进去。每章每步都从库里重新装配上面这张表，
-本章跑完后 `summary` 步骤把事实摘要写进 `chapter_summaries`，下一章的【前情摘要】就自动包含它——
-跑 5 章和跑 50 章的单步上下文一样大（前情摘要 5×300 字 + 其余各块限长，总量 3000 字以内），
-整本书的信息靠摘要滚动传递而不是靠上下文堆长。前情摘要按**章节排序号距离**取紧邻本章之前的 5 章（不足补后面的），
-不按创建时间——批量跑中途重做旧章摘要时，「最近创建」会把第 2 章的摘要插进第 40 章的上下文。
+### 4.3 项目级默认值
 
-## 6.1 开跑就绪度
+`projects` 表四个 `auto_*` 字段：`auto_target_word_count`（默认 2500）、`auto_gate_score`（默认 80）、`auto_review_gate_flag`（默认 true）、`auto_requirement_text`（≤1000 字）。
 
-`GET /workflow/readiness/{ProjectULID}` 回答一个问题：**这个项目现在够不够跑一次任务**。九项检查，每项给出当前值、目标值、一句可执行建议和「去补齐」路由：
+`QuickStart` 用 `quickStartParamsOf` 组装：请求显式字段覆盖项目默认；`mergeRequirementText` 把项目长期要求放前、本次追加要求放后（「本次额外要求：…」）。请求参数**不写回项目**。
 
-| 检查项编码 | 名称 | 判定 | 阻塞 |
-| --- | --- | --- | --- |
-| `project_synopsis` | 项目简介 | 非空 | ✅ |
-| `project_style` | 文风设定 | 非空 | — |
-| `character` | 角色卡 | ≥3 张 | ✅ |
-| `character_relation` | 人物关系 | ≥2 条 | — |
-| `lore` | 世界观设定 | ≥3 条 | — |
-| `outline` | 大纲节点 | ≥1 个 | ✅ |
-| `chapter_outline` | 章节要求 / 场景卡 | ≥1 条 | — |
-| `prompt` | 提示词 | ≥8 条启用中，且 `chapter`/`polish`/`deai` 齐全 | ✅ |
-| `model` | 可用模型 | 当前用户至少 1 个 | ✅ |
+### 4.4 一键开跑
 
-`score_value` = 就绪项 / 总项 × 100，`blocking_count` 为未就绪的阻塞项数。前端把这张清单直接画在页面顶部：全绿显示「素材齐备，可以开跑」，有缺口则逐项列出建议与「去补齐」按钮。**就绪度只做提示，不硬拦**——作者坚持要跑时向导允许「仍然继续」，但要先看到警告。
+`POST /workflow/run/quick_start`（`WorkflowQuickStartREQ`）是创建逻辑的薄封装：只需 `project_ulid`。
 
-## 6.2 待审核收件箱
+`resolveQuickTemplate` 决定模板：显式 `template_code` 优先；否则统计空白章与成稿数——有空白章或 `new_chapter_count > 0` → `chapter_draft`；只有成稿 → `chapter_polish`；都没有则报错「项目内还没有章节：请到创作规划加几章，或指定新建章节数」。手选章节时按选中章节的现状判断。
 
-`GET /workflow/run/pending` 返回当前用户停在审核门禁（`run_status_code=waiting_review`）的运行，按更新时间倒序最多 10 条，并回填项目名与章节名。工作台首页用它渲染「待审核任务」区块，点「去审核」跳到 `/workflow/{project_ulid}?run={RunULID}`，工作流页读 `?run=` 自动打开该运行的审核抽屉。这样「AI 停下来等人」这件事有一个固定的落点，不用自己去列表里翻。
+返回 `WorkflowQuickStartVO`：`run_vo`、`template_code`、`chapter_count`、`ready_flag`、`blocking_count`、`blocking_hint_list`（未就绪阻塞项前 3 条建议）。素材缺口不阻塞开跑，只把缺口带回。
 
-## 7. 失败与恢复
+## 5. 上下文装配
+
+`chapterContextText`（`service/workflow_context.go`）为每步现装，每块独立取数、独立限长，取不到就跳过。
+
+| 顺序 | 块标题 | 来源 | 上限常量 | 值 |
+| --- | --- | --- | --- | --- |
+| 1 | `【项目简介】` | `projects.synopsis_text` | — | 全量 |
+| 2 | `【文风要求】` | `projects.style_text` | — | 全量 |
+| 3 | `【项目整体要求】` | `params.extra_requirement_text` | `workflowContextRequirementMax` | 1000 字 |
+| 4 | `【本章】` | `第 N 章 章节名` + 可选 `章节梗概：` | — | 全量 |
+| 5 | `【人物关系】` | 关系边「谁—关系（备注）—谁」 | `workflowContextRelationMax` / `workflowContextRelationRunes` | 20 条 / 每条 40 字 |
+| 6 | `【世界观设定】` | 按 `lore_type_code` 转中文，跳过 `note` | `workflowContextLoreMax` / `workflowContextLoreRunes` | 8 条 / 每条 120 字 |
+| 7 | `【章节要求】` | 匹配本章的大纲章节点；匹配不到退到所属卷纲 | `workflowContextChapterRunes` | 600 字 |
+| 8 | `【场景卡】` | 挂在该章节点下的场景卡「地点/冲突/目标/结果」 | `workflowContextSceneMax` / `workflowContextSceneRunes` | 3 条 / 每条 150 字 |
+| 9 | `【前情摘要】` | 紧邻本章之前的 `chapter_summaries`，不足补后面 | `workflowContextSummaryMax` / `workflowContextSummaryRunes` | 5 条 / 每条 300 字 |
+| 10 | `【待回收伏笔】` | 未回收且未放弃的 `foreshadow_hooks` | 硬编码 5 条 / 120 字 | — |
+
+总量兜底：`condenseContextText` 在超过 `workflowContextTotalMaxRunes = 3000` 时保留首 `3/5` 与尾 `2/5`，中间标注「上下文过长，中间省略 N 字」。各块已单独限长，这一层只兜总量。
+
+进入提示词的正文另受 `workflowChapterMaxRunes = 6000` 控制：`condenseChapterText` 超限时保留首 3/5 与尾 2/5，标注「中间省略 N 字」。前情摘要按**章节排序号距离**挑（`pickNeighborSummaries`）：先取 `order < currentOrder` 的（`before=true`），按距离升序，同距离按输入顺序；章序未知时按输入顺序近者优先。不按创建时间——批量跑中途重做旧章摘要时，「最近创建」会把第 2 章的摘要插进第 40 章的上下文。
+
+上下文滚动：每章每步从库里重新装配，`summary` 步骤把事实写进 `chapter_summaries`（`summary_status_code = pending`），下一章的【前情摘要】自动包含它。规模上限由常量相加得出，不是估算：人物关系 20×40 + 世界观 8×120 + 章节要求 600 + 场景卡 3×150 + 前情摘要 5×300 = 800 + 960 + 600 + 450 + 1500 = 4310 字，仅这五个限长块就已超过 `workflowContextTotalMaxRunes = 3000`。素材齐全的项目必然触发 `condenseContextText`：保留首 1800 字与尾 1200 字，中间约 1300 字被省略。块顺序固定（简介 → 文风 → 整体要求 → 本章 → 人物关系 → 世界观 → 章节要求 → 场景卡 → 前情摘要 → 伏笔），被省略的中段落在靠后的块上：素材越齐，越可能丢「章节要求」「场景卡」与「前情摘要」的前几条。取舍：`condenseContextText` 只兜总量、不按重要性重排，保证同一项目每次装配结果一致；代价是后段信息可能被首尾保留吞掉，靠各块单独限长把损失限制在可接受范围。
+
+数据源边界：工作流的【前情摘要】只读 `chapter_summaries`；对话侧 `chapter_summary` 块读的是 `chapters.summary_text`，两者互不覆盖。
+
+## 6. 就绪度体检
+
+`GET /workflow/readiness/{ProjectULID}` → `Readiness`，九项检查：
+
+| 检查项编码 | 名称 | 判定 | 阻塞 | 补齐路由 |
+| --- | --- | --- | --- | --- |
+| `project_synopsis` | 项目简介 | 非空 | — | `/dashboard` |
+| `project_style` | 文风设定 | 非空 | — | `/dashboard` |
+| `character` | 角色卡 | ≥ `readinessCharacterMin = 3` 张 | ✅ | `/material/{项目}?tab=character` |
+| `character_relation` | 人物关系 | ≥ `readinessRelationMin = 2` 条 | — | `/material/{项目}?tab=character` |
+| `lore` | 世界观设定 | ≥ `readinessLoreMin = 3` 条（`note` 不计） | — | `/material/{项目}?tab=lore` |
+| `outline` | 大纲节点 | ≥ `readinessOutlineMin = 1` | ✅ | `/outline/{项目}` |
+| `chapter_outline` | 章节要求 | 章节点 + 场景卡 ≥ `readinessChapterMin = 1` | — | `/outline/{项目}` |
+| `prompt` | 提示词 | 启用条数 ≥ `readinessPromptMin = 8`，**或** `chapter`/`polish`/`deai` 三编码齐备 | ✅ | `/prompts` |
+| `model` | 可用模型 | 当前用户 `Capability.ChatReady` | ✅ | `/models` |
+
+`readinessScoreOf(readyNum, total) = readyNum * 100 / total`（整数向下取整）；`blocking_count` 只数「未就绪且 `blocking_flag`」的项；`ready_flag = blocking_count == 0`。
+
+就绪度只做提示不硬拦：`QuickStart` 仍会创建运行，只是把前 3 条阻塞建议随响应带回，前端用 warning 展示。
+
+## 7. 待审核收件箱
+
+`GET /workflow/run/pending` → `ListPendingReview`：`run_status_code = waiting_review` 且 `user_ulid` 为当前用户，按更新时间倒序，上限 `workflowPendingReviewLimit = 10`，回填项目名与当前章节名。
+
+工作台首页用它渲染「待审核任务」区块，点「去审核」跳 `/workflow/{project_ulid}?run={RunULID}`；工作流页读 `?run=` 直接打开运行抽屉并清掉 query。
+
+## 8. 失败与恢复
 
 | 场景 | 行为 |
 | --- | --- |
-| 模型调用失败 | 步骤记 `failed`，运行记 `failed`，错误写入 `error_message`，发出站内通知；`POST /workflow/run/retry` 从本章第一步重跑 |
-| 章节被删除 | 运行失败并说明「目标章节不存在」 |
-| 提示词被停用 | 该步失败并提示编码，作者到提示词库启用后重试 |
-| 服务重启 | 启动时把 `running` 退回 `queued` 并重新调度（`RecoverInterrupted`），任务不会永远卡在 running |
-| 用户取消 | 步骤边界检查 `cancel_requested_flag`，置 `canceled`；已入库章节保留 |
-| 用户暂停 | 步骤边界检查 `pause_requested_flag`，置 `paused`；`resume` 从当前步骤继续 |
-| 单步超时 | 单个 AI 步骤 10 分钟；运行总时长 = 60 分钟 + 每章 20 分钟（推理模型单章可能跑十几分钟） |
-| 审核后卡住 | 审核通过会把步骤下标前移并置回 `queued`，否则恢复执行会重新卡在同一个门禁上 |
+| 步骤失败 | `executeStep` 记一行 `failed`，错误文本经 `pkg.TruncateText(err, 500)` 写进 `output_text`（该行 `error_message` 留空），随后 `failRun` 把运行置 `failed` 并写 `workflow_runs.error_message`（截断 500），发站内通知 |
+| 章节被删除 | `runChapter` 发现章节为 nil → `failRun`「目标章节不存在: {ULID}」 |
+| 提示词被停用 | `PromptTextOf` 返回「提示词不存在或已停用: {code}」，该步失败 |
+| 模板缺失或停用 | 创建时报 `ERR_NOT_FOUND`「工作流模板不存在或已停用」；执行期模板丢失 → `failRun`「工作流模板不存在」 |
+| 服务重启 | `RecoverInterrupted` 把 `running` 退回 `queued` 并重新 `start` |
+| 暂停 | `Pause` 只置 `pause_requested_flag`；执行器在步骤边界（`stopRequested`）置 `paused` 并返回 |
+| 取消 | `Cancel` 立即置 `canceled` 并写 `finished_at` + 审计；执行器边界检查后返回 `chapterOutcomeCanceled` |
+| 重试 | `Retry` 仅允许 `failed`：置 `queued`、`current_step_index = 0`、清候选与错误、清暂停/取消标记，重新 `start` |
+| 单步超时 | `workflowStepTimeout = 10min`（每个 AI 步骤 `context.WithTimeout`） |
+| 审核后卡住 | 通过时步骤下标必须前移、状态必须回 `queued`，否则恢复执行会重新卡在同一门禁 |
 
-同一运行不会并发执行：执行器用进程内 `activeSet` 去重，重复的 `start` 调用直接忽略。
+模型输出上限：`stepDraft`（`workflow_engine.go`）把 `spec.MaxTokens` 抬到至少 `workflowDraftMaxTokens = 12000`，`stepReview` 抬到至少 `workflowReviewMaxTokens = 4000`；`stepSummary` 不改，沿用运行参数里的模型规格。起草返回空白正文视为失败：「模型没有返回正文」。`MaxAttempts` 不参与自动重试：`stepDraft` 里 `spec.MaxTokens` 只抬不降，任何步骤失败都直接 `failRun`。要重跑整章，走 `POST /workflow/run/retry`（仅 `failed` 可重试）或审核退回（回本章第一步）。
 
-## 8. 可观测性
+## 9. 可观测性
 
-每次运行有一条 `trace_id`（复用创建请求的链路 ID），**每章每步恰好一条** `workflow_steps` 记录，**同时写一条审计**（`action_code=workflow/step/<类型>`，链路 ID 与运行一致）——步骤是后台链路，不经过 HTTP 中间件，必须显式留痕，否则审计时间线里只有一次创建请求。
+### 9.1 步骤记录
 
-「恰好一条」靠门禁行的原地更新保证：进入 `human_review` 时插入一行 `running`，审核通过/退回时按 `(run_ulid, chapter_ulid, step_index, step_type_code=human_review, step_status_code=running)` 定位该行并改写为 `success` / `rejected`，**不新增行**。这样不会残留 `running` 僵尸步骤，按 `step_status_code` 统计「进行中」也不会误报。历史数据或异常路径下找不到该行时回退为插入一行，保证审核动作本身不会失败。
+每章每步恰好一条 `workflow_steps`：`step_ulid`（`WFS_`）、`run_ulid`、`chapter_ulid`、`step_index`、`step_type_code`、`step_name`、`step_status_code`、`prompt_code`、`output_text`（截断 20000）、`metric_json`、`attempt_count`、`latency_ms`、`error_message`、`started_at`、`finished_at`。
 
-- 步骤类型、名称、状态、使用的提示词编码
-- 输出文本（体检清单、复审结论、摘要正文）
-- 量化指标（`metric_json`：分数、结论、字数）
-- 耗时与失败原因
+`metric_json` 内容按步骤类型：
 
-前端「运行详情」抽屉把这些渲染成时间线：按章节分组，每步一行（图标按 `step_type_code`、状态、耗时、提示词编码、输出可折叠展开），失败步骤就地显示原因与「重试本运行」。抽屉顶部显示状态、进度、运行 ID 与链路 ID（均可复制，链路 ID 点击跳审计链路）；待审核时正文区直接给出候选正文与通过 / 退回。
+| 步骤 | metric_json |
+| --- | --- |
+| `check` | `{"score_value":N,"verdict_code":"...","word_count":N,"issue_count":N}` |
+| `review` | `{"verdict_code":"...","score_value":N}` |
+| `draft` / `revise` | `{"word_count":N}` |
+| `apply` | `{"word_count":N}` |
+| `summary` | `{}` |
 
-审计链路现在覆盖一次运行的完整生命周期，不再只有「创建」与「步骤」两类：
+「恰好一条」靠门禁行原地更新保证：进入 `human_review` 插一行 `running`，通过/退回时 `FindRunningGateStep(run, chapter, step_index)` 定位后 `UpdateStep` 改为 `success`/`rejected`（`gateStepCloseAction` 决定 update 还是 insert 回退），不新增行。
+
+### 9.2 审计链路
+
+一次运行一条 `trace_id`（创建时取 `X-Request-ID`，缺省新建 `TRC_`），全部后台 span 的 `parent_span_code` 都指向常量 `domain.AuditActionWorkflowRunCreate`：
 
 | 动作码 | 写入点 | 级别映射 |
 | --- | --- | --- |
-| `workflow/run/create` | 入口请求（HTTP 根 span） | 按 HTTP 状态 |
-| `workflow/step/<类型>` | `recordStepOf` → `recordStepAudit` | `failed`→error，`skipped`/`rejected`→warn |
+| `workflow/run/create` / `workflow/run/quick_start` | HTTP 根 span（审计中间件按路径生成） | 按 HTTP 状态 |
+| `workflow/step/<类型>` | `recordStepOf` → `recordStepAudit` | `failed`→error/500；`rejected`→warn/400；其余 info/200（`stepAuditLevelOf`） |
 | `ai/workflow/<类型>` | `generateText` → `recordAICallAudit` | 调用失败→error |
-| `workflow/gate/success\|rejected` | `Approve` / `Reject` → `recordGateAudit` | 退回→warn |
-| `workflow/run/succeeded\|failed\|canceled` | `finishRun` / `failRun` / `Cancel` → `recordRunAudit` | 失败→error，取消→warn |
+| `workflow/gate/success` / `workflow/gate/rejected` | `Approve` / `Reject` → `recordGateAudit` | 退回→warn/400 |
+| `workflow/run/succeeded` / `failed` / `canceled` | `finishRun` / `failRun` / `Cancel` → `recordRunAudit` | 失败→error/500，取消→warn/400 |
 
-少了后两类，时间线上会出现「步骤都跑完了，但看不出是谁在什么时候点的头、这次运行最后是怎么收的」。
-在审计页点链路 ID 打开**瀑布图**：横轴是整条运行的时长，每个 span 一个色块（起点 = 开始时刻，长度 = 耗时），
-一次运行的「起草 40s → 体检 0ms → 修订 39s → 复审 106s → 人工审核 → 入库」一眼能看出时间花在哪一步。
+后台 span 的 `request_path` 为 `workflow://{template_code}`，`request_method` 为 `INTERNAL`；AI 调用 span 的 `request_path` 为 `ai://{action_code}`，只记模型名、提示词字符数、token 与耗时，不落提示词正文（`aiCallRequestBody` / `aiCallRespBody`）。
 
-## 8.1 前端主路径
+链路树的组装规则（`toAuditTraceSummaryVO`）：
 
-页面从上到下就是一条主路径，不让人在功能里找入口。**默认路径是一个按钮**：
+- 根 span 由 `parent_span_code == ""` 判定，动作码取 HTTP 路径去 `/api/v1/` 前缀（`AuditMiddleware`）：创建运行的根是 `workflow/run/create`，一键开跑的根是 `workflow/run/quick_start`。
+- 子 span 的 `parent_span_code` 恒为常量 `domain.AuditActionWorkflowRunCreate`，不随入口变化。因此一键开跑的子 span 在展示上挂到「创建工作流」这个名字下，但根判定只看 `parent_span_code == ""`，不会把 `quick_start` 误当子 span。
+- 链路总耗时取「根 span 耗时」与「首末 span 时间跨度」的较大者：入口请求立即返回，真正耗时全在后台上报的 span 里，只报根 span 会让跑了十几分钟的链路显示成几十毫秒。
+- 链路级别取所有 span 的最高级别（error > warn > info）。
 
-- **一键开跑**（工具栏第一个按钮，主色大按钮）：只选项目就开跑，参数取项目默认值，模板由后端按章节现状判断，跑完自动打开运行抽屉。素材有缺口时用 warning 提示，但不拦。
-- **就绪度卡片**：分数 + 未就绪项清单（每项一句建议 + 「去补齐」跳对应页面）。全部就绪时显示绿色「素材齐备，可以开跑」。
-- **自定义任务向导**（同一个 Dialog，不引入新依赖）：想改参数时才进来。
-  - 第 1 步「选流程」：三张模板卡片写清「什么时候用 / 会跑哪几步」，步骤用竖向 chip 链展示，消耗模型的步骤单独标记。
-  - 第 2 步「查素材」：内嵌就绪度清单；未就绪项可「仍然继续」，但必须先看到 warning 文案。
-  - 第 3 步「定约束」：目标字数滑杆（300-20000，常用值 1500/2500/3500/5000）、体检通过分（60-100）、人工审核开关、额外要求文本框、章节范围（空白章自动 / 手选 / 新建 N 章，手选支持全选反选与搜索）。底部固定「开始执行」，提交后直接打开运行抽屉。
-- **运行卡片**：状态徽标、进度（已完成/总数）、当前章名、耗时、模板名；待审核时整卡高亮并把主按钮换成「去审核」。悬停有过渡，点击开抽屉。
-- **审核抽屉**：候选正文只读展示（字数 + 与库内正文的字数差），「通过并入库」/「退回重写」。退回提供快捷意见标签（节奏拖沓 / 人物失真 / AI 味重 / 信息不足 / 钩子太弱 / 字数不符）多选拼进 `feedback_text`，也可自由补充。底部按状态显示暂停 / 继续 / 取消 / 重试，每个操作都有二次确认与 loading。
+审计页点链路 ID 打开瀑布图：横轴为整条运行时长，每个 span 一个色块（起点 = 开始时刻，长度 = 耗时）。运行抽屉顶部的链路 ID 可点击跳 `/admin/audit?trace_id={TraceID}`。
 
-## 9. 与提示词、工具的关系
+### 9.3 运行详情
 
-- **提示词**只负责「这一单活怎么干」。内置只剩 4 个创作流程共 8 条任务提示词（开书规划 `outline`/`chapter_plan`、写正文 `chapter`/`continue`、修问题 `polish`/`deai`、质检 `review`/`summary`），作者能一眼看懂每个 `/命令` 干什么。复杂的多步编排交给工作流；身份提示词不再内置，缺省走内置作者人格。
-- **工具**（章节体检、去 AI 味扫描等）仍是对话期由模型自行调用的确定性能力；工作流里的体检步骤直接调用同一个 `ai/check` 包，不经过模型，因此两边判定永远一致。
-- 工作流不引入 MCP、不引入外部编排引擎：步骤定义是代码里的数组，执行器是一个 goroutine，状态在 PostgreSQL 三张表里。
+`GET /workflow/run/detail/{RunULID}` → `Detail`：`WorkflowRunVO` + `step_list`（`ListStepsByRun` 按 `created_at ASC` 返回，前端 `WorkflowStepTimeline` 再按 `chapter_ulid` 分组，当前章分组高亮）+ 当前章库内正文与字数 + `candidate_text` 与候选字数 + 最近一次 `check_score`/`check_verdict_code` 与 `review_verdict_code`/`review_output_text`。
 
-## 10. 接口一览
+「最近一次」的取法：遍历步骤时只认 `chapter_ulid` 等于当前章的 `check` / `review` 行，后出现的覆盖先出现的，因此同章重跑后展示的是最新那次的结论。
 
-| 方法 | 路径 | 说明 |
-| --- | --- | --- |
-| GET | `/workflow/template/list` | 可用模板（含步骤定义） |
-| POST | `/workflow/run/create` | 创建运行（可立即执行） |
-| POST | `/workflow/run/quick_start` | 一键开跑（参数取项目默认值，模板自动判断） |
-| POST | `/workflow/run/list` | 运行分页列表 |
-| GET | `/workflow/run/detail/{RunULID}` | 运行详情（步骤时间线 + 当前章正文） |
-| GET | `/workflow/run/stats` | 状态概览 |
-| GET | `/workflow/readiness/{ProjectULID}` | 项目开跑就绪度（九项检查 + 分数 + 补齐路由） |
-| GET | `/workflow/run/pending` | 待审核收件箱（当前用户停在审核门禁的运行，最多 10 条） |
-| POST | `/workflow/run/approve` | 审核通过并入库 |
-| POST | `/workflow/run/reject` | 审核退回（带意见重跑） |
-| POST | `/workflow/run/pause` | 暂停 |
-| POST | `/workflow/run/resume` | 继续 |
-| POST | `/workflow/run/cancel` | 取消 |
-| POST | `/workflow/run/retry` | 重试失败运行 |
+库内正文保持原样（空白章就是空串），不做候选兜底，否则「候选 vs 库内」的字数差永远为 0。
 
-所有运行类接口都校验 `run.user_ulid` 归属；创建运行校验项目归属。模板列表对登录用户开放，不额外要求管理权限。
+## 10. 前端主路径
+
+页面自上而下就是一条主路径（`views/Workflow/index.vue`）：
+
+1. **就绪度卡片**（`WorkflowReadinessPanel`）：分数 + 未就绪项清单（每项一句建议 + 「去补齐」跳对应路由），跳回来自动重新体检。
+2. **状态卡片**：执行中 / 待审核 / 已完成 / 失败四个计数（`Stats` 只统计 `running`、`waiting_review`、`succeeded`、`failed`）。
+3. **一键开跑**（工具栏第一个按钮）：只传 `project_ulid`，成功后直接打开运行抽屉并开始 5s 轮询（有 `running`/`queued` 运行时）。
+4. **自定义向导**（`WorkflowCreateDialog`，三步）：`canGoNext` 只在第 1 步要求已选模板，第 2、3 步不拦。
+   - 「选流程」：模板卡片写明适用场景，竖向 chip 链展示步骤，消耗模型的步骤单独标记。
+   - 「查素材」：内嵌就绪度面板（`compact`）；有未就绪阻塞项时显示 warning「还有 N 项必填素材未就绪」，文案明确「仍然可以继续，但产出很可能偏离你的设定」。
+   - 「定约束」：目标字数滑杆 300–20000（常用 1500/2500/3500/5000）、体检通过分 60–100、人工审核开关、额外要求、章节范围（空白章自动 / 手选 / 新建 N 章）。
+5. **运行卡片**：状态徽标、进度、当前章名、耗时；待审核时高亮并把主按钮换成「去审核」。
+6. **审核抽屉**（`WorkflowRunDrawer`）：状态与进度 → 候选正文只读（候选字数与库内字数差）→ 步骤时间线 → 运行控制。
+
+审核面板（`WorkflowReviewPanel`）的退回意见 = 快捷标签（节奏拖沓 / 人物失真 / AI 味重 / 信息不足 / 钩子太弱 / 字数不符，多选，以「、」连接）+ 自由输入（≤1024 字），以「；」拼接后作为 `feedback_text` 提交。深链：`?run={RunULID}` 打开运行抽屉；`?chapter={ChapterULID}` 打开向导并预选该章（写作台「本章开跑」）。
+
+## 11. 接口一览
+
+| 方法 | 路径 | 处理器 | 说明 |
+| --- | --- | --- | --- |
+| GET | `/workflow/template/list` | `TemplateList` | 可用模板（含步骤定义） |
+| POST | `/workflow/run/create` | `RunCreate` | 创建运行（`auto_start_flag` 可立即执行） |
+| POST | `/workflow/run/quick_start` | `RunQuickStart` | 一键开跑 |
+| POST | `/workflow/run/list` | `RunList` | 运行分页列表 |
+| GET | `/workflow/run/detail/:RunULID` | `RunDetail` | 运行详情（步骤时间线 + 候选正文） |
+| GET | `/workflow/run/stats` | `RunStats` | 状态概览 |
+| GET | `/workflow/readiness/:ProjectULID` | `Readiness` | 九项就绪度 |
+| GET | `/workflow/run/pending` | `RunPending` | 待审核收件箱（≤10 条） |
+| POST | `/workflow/run/approve` | `RunApprove` | 审核通过并入库 |
+| POST | `/workflow/run/reject` | `RunReject` | 审核退回（带意见重跑） |
+| POST | `/workflow/run/pause` | `RunPause` | 请求暂停 |
+| POST | `/workflow/run/resume` | `RunResume` | 继续已暂停运行 |
+| POST | `/workflow/run/cancel` | `RunCancel` | 取消 |
+| POST | `/workflow/run/retry` | `RunRetry` | 重试失败运行 |
+
+全部挂在 `/api/v1` 下，走统一鉴权与审计中间件。运行类接口经 `mustOwnRun` 校验 `run.user_ulid` 归属（不匹配返回 `ERR_FORBIDDEN`「无权操作该运行实例」）；创建与一键开跑经 `mustOwnProject` 校验项目归属。模板列表与就绪度对登录用户开放，不额外要求管理权限。
+
+## 12. 与提示词、工具的关系
+
+- **提示词**只负责「这一单活怎么干」。模板步骤通过 `prompt_code` 引用提示词资产，`PromptTextOf` 按「项目版 > 全局版」取正文，`ai.RenderPrompt` 注入 `user_input`、`chapter_content`、`context`、`prompt_code` 四个占位符。
+- **工具**仍是对话期由模型自行调用的确定性能力。工作流里的 `check` 步骤直接调用 `ai/check.Analyze`，与 `chapter_check` 工具共用同一份实现，因此两处判定永远一致；工作流不经过工具声明链路，不产生工具往返。
+- 工作流不引入 MCP、不引入外部编排引擎：步骤是代码里的数组，执行器是一个 goroutine，状态在 PostgreSQL 三张表里。

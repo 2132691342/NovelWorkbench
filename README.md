@@ -1,110 +1,120 @@
 # NovelWorkbench
 
-面向长篇小说的 AI 创作工作台。项目、卷章、大纲、设定、人物与知识资料统一管理，AI 负责起草，作者负责修订与定稿。
+前后端分离的 AI 长篇小说创作工作台：以「项目 → 卷 → 章节」为写作主线，把大纲、正文、角色、设定、知识资料、提示词资产与自动化工作流收进同一个工作台，同时提供完整的 SaaS 管理能力。账号不开放注册，由管理员创建并分配角色。
 
-系统以「项目 → 卷 → 章节」为写作主线，把结构化故事资产、流式 AI 对话与可维护的提示词资产放进同一工作台。核心是**自动化工作流**：作者备好素材与要求，选模板、填几个参数，AI 按步骤出稿、体检、复审，人只在审核点通过或退回——AI 干活，人点头。同时提供完整的 SaaS 管理能力：用户、角色权限、菜单与权限目录、审计、登录日志、模型生态、用量分析与运行状态。
+设计优先级：**稳定性 > 体验 > 性能**。写入动作由作者显式触发，AI 产出不自动成为权威数据；中间件故障降级而非阻断写作；不接入向量模型，检索基于关键词、结构化权威数据与对话模型重排，结果可解释、索引可重建。
 
-设计优先级：**稳定性 > 体验 > 性能**。不接入向量模型，检索基于关键词、结构化权威数据与对话模型重排，结果可解释、索引可重建。数据自持、可自托管；模型密钥加密存储，仅回显掩码。
+## 能力总表
 
-## 核心能力
-
-| 模块 | 能力 |
+| 模块 | 能做什么 |
 | --- | --- |
-| 自动化工作流 | **一键开跑**（只选项目，参数取项目默认值，模板按章节现状自动判断）；项目级自动化默认值（字数 / 体检分 / 审核开关 / 整体要求，一次配置长期复用）；三条内置模板（逐章成稿 / 存量打磨 / 批量去 AI 味）；步骤链 = 起草 → 量化体检 → 不达标自动修订 → AI 复审 → **人工审核门禁** → 定稿入库 → 生成摘要；候选正文与章节正文分离，审核通过才写回并自动留快照；**开跑前九项就绪度体检**（分数 + 未就绪清单 + 补齐入口，只提示不硬拦）；**待审核收件箱**（跨项目汇总停在门禁的运行，点一下直达审核界面）；三步向导创建（选流程 → 查素材 → 定约束）；暂停/继续/取消/重试，服务重启自动恢复中断任务；每步落一条时间线（耗时、输出、指标、失败原因） |
-| 写作工作台 | 卷/章目录树（搜索、折叠）、CodeMirror 6 正文编辑、实时字数与保存状态、AI 续写/润色/梗概、快照留档与回滚；**章节体检面板**（量化门禁评分、问题分级、一键交给 AI 修）、顶栏「AI 复审」（带体检问题请编辑复审本章）与「本章开跑」（带 `?chapter=` 深链跳工作流并预选该章） |
-| 发布导出 | **对齐番茄发布口径**：整书发布包（书名/署名/分类/状态/简介 + 逐章「第N章 标题」+ 去 Markdown 痕迹的纯文本正文 + 全本 TXT）；发布前体检清单（空白章/短章/重名标题/缺简介/缺分类逐项给建议）；写作台抽屉四个页签（发布要素/体检/章节清单/全本预览），复制本章/复制全本/下载 TXT；番茄 23 分类表前后端共用一份 |
-| AI 开书 | 一句创意生成开书方案（书名、卖点、简介、文风、卷章梗概、角色卡、世界观规则卡），方案可逐字段修改后一次性落库（项目 + 卷章 + 角色 + 设定 + 大纲），单事务提交 |
-| AI 助手 | SSE 流式对话；等待计时 + 推理模型思考过程实时展开、正文出现后自动收起；默认附带当前章节上下文；任务提示词（`/` 单次触发，内置 8 条，每条 300–900 字只讲「这一单活怎么干」）以**系统级消息**下发，通用文风与禁则收敛进**内置作者人格**（始终注入，作者不用挑），身份提示词可选自建；`/` 提示词与 8 个本地动作、`@` 引用两套行内命令；@ 引用素材库（文档/章节/摘要/角色/设定）与历史会话两类来源；历史全量注入，一条不丢；按账号可用模型选择；召回依据随回复展示；消息头标出本轮模型实际调用的工具；一键插入章节或替换整章 |
-| 提示词库 | 提示词分任务（`/` 触发，工作流按编码引用）与可选身份（会话常驻）两类，全局与项目两级作用域（同编码项目覆盖全局）；内置 4 个创作流程 × 2 条共 8 条，每条只写输入/做法/输出格式，作者一眼看懂什么时候点；占位符白名单在保存期校验；指纹升级不覆盖作者改动 |
-| 工具资产 | 6 个内置工具（章节体检 / 去 AI 味扫描 / 章节摘要 / 角色出场 / 伏笔回收 / 设定检索）：服务端确定性执行、零模型成本；工具声明随请求下发，由模型自行决定调用；管理端可试运行；结果以 tool 消息回填给模型 |
-| 模型生态 | OpenAI 兼容与 Anthropic 双协议；供应商 → 模型目录 → 角色授权 + 用户直授三层结构；密钥 AES-256-GCM 加密、仅回显掩码；模型级连通性测试与系统默认切换；删用户/删角色自动清理授权；调用量按日聚合 |
-| 素材库 | 单一入口四页签：角色卡与 AntV X6 关系图 / 世界观设定分类与搜索 / 创作笔记双栏 Markdown 编辑预览 / 知识库（txt/md/docx/pdf 上传、MinIO 存原文、RabbitMQ 异步索引、Manticore CJK ngram 召回、RRF 融合与可选重排、原文预览抽屉、检索追踪）；子页首次点开才挂载并保留状态 |
-| 创作规划 | 多层级大纲树（卷/幕/故事块/章节）、场景卡任务单、成环检测 |
-| 连续性看板 | 时序事实候选与复核、伏笔钩子状态流转、章节摘要与 stale 标记 |
-| 导航与权限 | 后端驱动菜单（分组/页面/图标/排序在线维护）；菜单即权限登记（`perm_code` 单一事实源）+ 权限目录自动汇总；前端路由 `meta.permCode` 校验；接口逐请求校验 |
-| SaaS 管理 | JWT 认证（不开放注册，账号由管理员分配）、用户/角色/菜单/权限目录、**审计**（Manticore 全文存储，**链路优先视图**：一行一次请求 + 完整调用瀑布、区间概览、级别/动作/关键字/时间筛选、请求体与响应体并列；审计与登录日志共用 30 天留存、每日 `audit_purge_hour` 自动清理、可手动清理）、登录日志、运行时配置、用量分析、运行状态、任务中心、站内通知 |
-| 系统体验 | 品牌五色设计系统、镂空线条按钮五态（悬停放大 / 按下缩小 / 加载扫光）、Element Plus 菜单驱动的四种布局（侧边 / 顶部 / 混合 / 双列，顶栏即时切换）、明暗双主题、统一页面骨架、表格加载与空态、弹窗与抽屉过渡 |
+| 自动化工作流 | 选项目即开跑（参数取项目默认值、模板按章节现状自动判断：有空白章走「逐章成稿」，全是成稿走「存量打磨」）；三条内置模板「逐章成稿（起草 → 量化体检 → 条件修订 → AI 复审 → 人工审核门禁 → 定稿入库 → 生成摘要）/ 存量打磨 / 批量去 AI 味」；开跑前九项就绪度体检（分数 + 未就绪清单，只提示不硬拦）；待审核收件箱跨项目汇总（最多 10 条）；暂停 / 继续 / 取消 / 重试与重启后自动恢复；每步落一条含耗时、输出与指标的时间线 |
+| 写作工作台 | 卷章目录树、CodeMirror 6 正文编辑、实时字数与保存状态、快照留档与回滚、章节量化体检面板；顶栏入口带 `?chapter=` 深链跳到工作流并预选本章 |
+| AI 开书 | 一句创意生成开书方案（书名、卖点、简介、文风、卷章梗概、角色卡、世界观规则），逐字段修改后单事务落库为项目 + 卷章 + 角色 + 设定 + 两级大纲 |
+| AI 助手 | `/chat/send` SSE 流式对话，含思考过程、15s 心跳与 6 分钟空闲看门狗；系统级注入身份、上下文与任务提示词，历史全量按原生角色注入；`/` 触发 8 条任务提示词与 8 个本地动作，`@` 引用文档 / 章节 / 摘要 / 角色 / 设定 / 历史会话；模型自行决定是否调用工具（往返上限 4 轮）；一键插入章节或替换整章 |
+| 素材库与知识库 | 单一入口四页签（角色与 X6 关系图 / 世界观设定 / 笔记 / 文档）；文档上传到 MinIO、经 RabbitMQ 异步索引，Manticore CJK ngram 召回，双词法通道 + RRF + 可选对话模型重排，检索过程可追踪 |
+| 提示词资产 | 4 个创作流程 × 2 条共 8 条内置任务提示词，全局与项目两级作用域（同编码项目覆盖全局）；占位符白名单保存期校验；内置资产按内容指纹升级，作者改动不被覆盖 |
+| 工具资产 | 6 个内置工具（章节体检 / 去 AI 味扫描 / 章节摘要 / 角色出场 / 伏笔回收 / 设定检索）由服务端确定性执行，声明随请求下发、由模型决定调用，结果以 tool 消息回填 |
+| 创作规划与连续性 | 卷 / 幕 / 故事块 / 章节四级大纲树与场景卡；时序事实复核、伏笔钩子状态流转、章节摘要与 stale 标记 |
+| 发布导出 | 对齐番茄口径：整书发布包（书名 / 署名 / 分类 / 状态 / 简介 + 逐章「第N章 标题」+ 去 Markdown 的纯文本正文 + 全本 TXT），23 个分类由 `domain.PublishGenreOptions()` 单表提供（男频 14 + 女频 9）；发布体检清单按 error / warn / info 分级给建议 |
+| 用户与角色权限 | JWT 登录（HS256，默认 168 小时，密码版本随改密递增使旧令牌失效）、bcrypt 存储、登出写 Redis 黑名单；用户 / 角色 CRUD，删除用户或角色自动清理授权 |
+| 菜单与导航 | 后端驱动菜单树（`GET /menu/nav`），分组 / 页面 / 动作三类，`menus.perm_code` 即权限登记，权限目录由菜单汇总；前端路由按导航动态注册，页面另有 `meta.permCode` 兜底 |
+| 审计与登录日志 | 除登录、登出与 `/chat/send` 外的所有 POST 落一条 `http` span 到 Manticore `nw_audit`（请求体与响应体各采样 32KB、凭据脱敏），工作流步骤与 AI 调用另写子 span，`parent_span_code` 串成调用瀑布；留存默认 30 天，每日按 `audit_purge_hour`（默认 03:00）清理，可手动触发 |
+| 模型生态 | OpenAI 兼容与 Anthropic 双协议；供应商 → 模型目录 → 角色授权 / 用户直授；密钥 AES-256-GCM 封存且仅回显掩码；连通性测试、系统默认模型、按日聚合用量 |
+| 用量与运行状态 | 调用数 / token / 延迟 / 成功率按供应商、模型、调用类型聚合（5 秒批量落库）；运行状态页并发探测 PostgreSQL、Redis、RabbitMQ、MinIO、Manticore 与模型可用性 |
+| 任务中心与通知 | `jobs` 状态机 `queued → running → success / failed`，失败可重试；站内通知按用户隔离，含索引完成与工作流结果提醒 |
 
 ## 技术栈
 
-- 后端：Go 1.24 + Gin 1.11 + GORM(pgx) 1.31 + Viper 1.21 + Zap 1.28 + eino 0.9（OpenAI 兼容 / Anthropic 双协议）+ Redis + RabbitMQ + MinIO + Manticore，`CGO_ENABLED=0` 静态编译
-- 前端：Vue 3.5 + TypeScript + Vite + Element Plus 2.14 + Pinia + Vue Router + Axios + UnoCSS + ECharts + AntV X6 + CodeMirror 6 + marked + docx-preview + vue-pdf-embed + Vue I18n，pnpm workspace 单仓（根应用 + 4 个内部包）
-- 测试：Go `testing`（13 个文件 / 27 条链路级用例）+ Vitest（1 个文件 / 3 条链路级用例），详见 [doc/test.md](doc/test.md)
-- 部署：Docker Compose / Podman Compose，GitHub Actions CI/CD，静态二进制 + nginx SPA
+| 层 | 选型与版本 |
+| --- | --- |
+| 后端 | Go 1.24 + Gin 1.11 + GORM 1.31（pgx）+ Viper 1.21 + Zap 1.28 + eino 0.9.23（OpenAI 兼容 / Anthropic 组件）；`CGO_ENABLED=0`，构建标签 `netgo osusergo`，禁 cgo |
+| 前端 | Vue 3.5 + TypeScript 6 + Vite 8.2 + Element Plus 2.14 + Pinia 4 + Vue Router 5 + UnoCSS + ECharts + AntV X6 + CodeMirror 6 + Vue I18n；pnpm workspace 单仓（根应用 + 4 个内部包） |
+| 中间件 | PostgreSQL 16（pgvector 镜像）、Redis 8、RabbitMQ 4、MinIO、Manticore（HTTP SQL API） |
+| 部署 | Docker Compose / Podman Compose；后端静态二进制 + 前端 nginx（反代 `/api`、关闭 SSE 缓冲）；GitHub Actions CI 与 tag 发布 GHCR |
 
 ## 快速开始
 
+前置：Go 1.24、Node 22 + pnpm 10.34.9、Docker（或 Podman）与 Compose。
+
 ```bash
-# 1. 准备环境变量
+# 1. 环境变量：compose 从 .env 读取，模板内全是占位值
+#    必须替换：NW_JWT_SECRET、NW_POSTGRES_PASSWORD、NW_REDIS_PASSWORD、
+#    NW_RABBITMQ_URL、NW_MINIO_ACCESS_KEY/SECRET_KEY、NW_MANTICORE_BASE_URL、
+#    NW_APP_ADMIN_PASSWORD（compose 用 :? 强制校验，缺一项直接拒绝启动）
 cp .env.example .env
-# 必填：JWT 密钥、数据库/Redis/RabbitMQ/MinIO/Manticore 凭据与地址、引导管理员密码
-# 可选：NW_AI_* 出厂供应商（留空则登录后在「模型供应商」页添加）
 
-# 2a. 仅应用容器（中间件指向已有实例）
-docker compose up -d --build
-
-# 2b. 本地全栈（额外拉起中间件容器）
+# 2a. 全栈容器（额外拉起 postgres / redis / rabbitmq / minio / manticore）
 docker compose --profile infra up -d --build
+#   http://localhost:14399 为唯一对外入口（前端 nginx 反代 /api）
 
-# 3. 访问
-#   http://<host>:14399     前端与 /api 反向代理（唯一对外入口）
-#   容器内后端              http://backend:8080/health
+# 2b. 仅应用容器（中间件用已有实例，先按 .env 填好地址）
+docker compose up -d --build
 ```
 
-启动时：PostgreSQL 失败即退出；Redis / RabbitMQ / MinIO / Manticore 失败只告警并降级；自动建表 36 张（其中 `audit_logs` 启动即删，实际存活 35 张）；播种 4 个创作流程共 8 条任务提示词、6 个内置工具、3 个内置工作流模板（按内容指纹升级）、默认配置、内置角色与菜单（已下线菜单自动清理）；用户表为空时用 `NW_APP_ADMIN_PASSWORD` 创建管理员 `admin`（默认 `Admin@123456`，生产必改）。若配置了 `NW_AI_BASE_URL` 与 `NW_AI_CHAT_MODEL` 且按供应商名或 BaseURL 查不到同名/同网关行，额外播种一条默认供应商与默认模型并授权给内置角色。
+启动行为：PostgreSQL 连接失败即退出；Redis 未配置即退出；RabbitMQ / MinIO / Manticore 失败只告警降级。自动迁移 36 张表（`audit_logs` 启动即删，PG 实际存活 35 张），播种 8 条内置提示词、6 个工具、3 个工作流模板、4 项默认配置、2 个内置角色、29 行内置菜单；用户表为空时用 `NW_APP_ADMIN_PASSWORD` 创建管理员 `admin`（缺省 `Admin@123456`，生产必改）。
 
-本地开发：
+本地开发（后端读 `backend/configs/config.yaml`，缺省值由 `NW_*` 覆盖）：
 
 ```bash
-# 后端（默认读 configs/config.yaml，可用 NW_* 覆盖）
-cd backend && go run ./cmd/server
+# 中间件：只起五个依赖容器
+docker compose --profile infra up -d postgres redis rabbitmq minio manticore
 
-# 前端（/api 代理到 http://127.0.0.1:8080，可用 NW_DEV_PROXY_TARGET 覆盖）
-cd frontend && corepack enable && pnpm install && pnpm dev
+# 后端：jwt.secret 与 postgres.host 为启动必填，Redis 未配置会直接退出
+cd backend
+NW_JWT_SECRET=dev-only-secret \
+NW_POSTGRES_HOST=127.0.0.1 NW_POSTGRES_PASSWORD=<db-password> \
+NW_REDIS_ADDR=127.0.0.1:6379 NW_REDIS_PASSWORD=<redis-password> \
+go run ./cmd/server
+
+# 前端：开发服务器 4000 端口，/api 反代到 http://127.0.0.1:8080
+cd frontend
+corepack enable && corepack prepare pnpm@10.34.9 --activate && pnpm install && pnpm dev
+# 反代目标可用 NW_DEV_PROXY_TARGET 覆盖
 ```
 
 ## 仓库结构
 
 ```
-backend/            Go 后端：api → service → repo → domain 分层
-  cmd/server        装配启动（迁移、播种、路由、优雅关闭）
-  internal/         api / service / repo / domain / ai / infra / pkg
-frontend/           Vue 3 前端（pnpm workspace 单仓）：品牌令牌 + 按钮五态 + 后端驱动导航 + 业务页面
-  packages/         内部包：@novelworkbench/components / hooks / request / styles
-deploy/podman/      Podman 发布资产：构建上下文、运行镜像、编排与发布脚本
-doc/                架构、模块、AI、提示词资产、工作流、API、数据模型、存储运行时、前端、安全、部署、测试文档
-docker-compose.yml  应用编排与本地中间件 profile（对外 14399）
+backend/            Go 服务：api → service → repo → domain，ai / infra / pkg 为叶子能力层
+  cmd/server        装配启动：配置、迁移与自愈、仓储服务、路由、优雅关闭
+  configs/          配置模板（凭据留空，由 NW_* 环境变量注入）
+  internal/         api 28 / service 52 / repo 31 / domain 25 / ai 13 / infra 6 / pkg 13 个源文件
+frontend/           Vue 3 单页应用（pnpm workspace 单仓）
+  src/              api、request、router、permission、store、layout、views、composables
+  packages/         内部包：@novelworkbench/components、hooks、request、styles
+deploy/podman/      Podman 发布资产：预构建产物镜像、编排、deploy.sh 与端口自愈
+doc/                架构、模块、平台、AI、提示词、工作流、发布、数据、存储、接口、安全、部署、前端、测试
+docker-compose.yml  应用编排 + `infra` profile 本地中间件（对外 14399）
 .env.example        环境变量模板（不含真实凭据）
-.github/workflows   CI 与镜像发布
+.github/workflows/  ci.yml（vet / build / test / 前端构建）与 release.yml（tag 发布镜像）
 ```
 
 ## 文档
 
-从 [doc/architecture.md](doc/architecture.md) 的「文档地图」开始，按顺序读即可梳理整个项目。
-
 | 文档 | 内容 |
 | --- | --- |
-| [doc/architecture.md](doc/architecture.md) | 文档地图、系统定位、技术选型、分层约束、请求生命周期、启动装配、核心链路、设计取舍 |
-| [doc/modules.md](doc/modules.md) | 创作业务模块：职责、数据结构、实现路径、边界与权衡 |
-| [doc/platform.md](doc/platform.md) | 平台管理模块：认证、用户角色、菜单导航、审计、配置、通知、任务中心与模块依赖 |
-| [doc/ai.md](doc/ai.md) | 模型网关、提示词资产与注入（任务提示词 + 可选身份、系统级消息）、上下文装配、无向量检索、流式协议（含思考事件）、用量统计 |
-| [doc/prompts.md](doc/prompts.md) | 提示词资产矩阵：4 个流程 × 2 条共 8 条、编码契约、构造规则、指纹升级与维护方式 |
-| [doc/workflow.md](doc/workflow.md) | 自动化工作流：模板与步骤类型、运行状态机、审核门禁、参数、上下文装配、失败恢复与接口 |
-| [doc/publish.md](doc/publish.md) | 发布导出与番茄对齐：分类表、标题/正文规整、全本 TXT 格式、发布体检清单与前端入口 |
-| [doc/database.md](doc/database.md) | 存储分工、命名约定、表结构与枚举 |
-| [doc/storage.md](doc/storage.md) | 非关系存储、启动播种、事务与一致性、索引约束、迁移与备份 |
-| [doc/api.md](doc/api.md) | 接口契约：统一包络、业务码、中间件链、权限码、特殊端点、分页与前端消费规则 |
-| [doc/endpoints.md](doc/endpoints.md) | 按模块分组的完整接口清单（134 条路由） |
-| [doc/frontend.md](doc/frontend.md) | 工程结构、设计系统、状态与数据流、路由与权限、页面实现、国际化 |
-| [doc/security.md](doc/security.md) | 认证、授权、密钥、审计（Manticore 存储与留存）、上传与部署边界 |
-| [doc/deploy.md](doc/deploy.md) | 容器、配置与环境变量、Compose/Podman、CI/CD、运维 |
-| [doc/test.md](doc/test.md) | 测试策略、当前用例清单、集成验证方式 |
+| [doc/architecture.md](doc/architecture.md) | 系统定位、总体结构、分层与禁止事项、请求生命周期、启动装配、三条核心链路、前端与部署架构、设计取舍 |
+| [doc/modules.md](doc/modules.md) | 创作业务模块：项目卷章、角色设定、大纲连续性、知识库、对话、提示词、工具、模型生态、用量、发布导出 |
+| [doc/platform.md](doc/platform.md) | 平台管理：认证、用户角色权限、菜单导航、审计与登录日志、应用配置、通知、任务中心、模块依赖 |
+| [doc/ai.md](doc/ai.md) | 模型网关、上下文装配与优先级、消息序列、提示词注入、无向量检索、流式协议、用量与安全边界 |
+| [doc/prompts.md](doc/prompts.md) | 8 条提示词资产的结构、编码契约、构造规则、指纹升级，以及与工具 / 工作流的分工 |
+| [doc/workflow.md](doc/workflow.md) | 自动化工作流：模板与步骤类型、推进与门禁、运行参数、上下文装配、就绪度、失败恢复、接口 |
+| [doc/publish.md](doc/publish.md) | 发布导出与番茄对齐：分类表、标题与正文规整、全本 TXT、发布体检清单、前端入口 |
+| [doc/database.md](doc/database.md) | 数据模型：存储分工、命名约定、表结构与枚举 |
+| [doc/storage.md](doc/storage.md) | 存储运行时：非关系存储、启动播种与自愈、事务一致性、索引约束、迁移与备份 |
+| [doc/api.md](doc/api.md) | 接口契约：统一包络、业务码与 HTTP 映射、中间件链、权限码、探针、分页与前端消费 |
+| [doc/endpoints.md](doc/endpoints.md) | 按模块分组的完整接口清单（`/api/v1` 业务路由 + 两条探针） |
+| [doc/security.md](doc/security.md) | 认证、授权、密钥封存、审计、上传限制、信任边界、威胁对策与运维清单 |
+| [doc/deploy.md](doc/deploy.md) | 容器与镜像、nginx 与 SSE、配置与环境变量、启动顺序、Compose / Podman、CI/CD、自愈 |
+| [doc/frontend.md](doc/frontend.md) | 工程结构、设计系统、状态与数据流、路由权限、页面实现、编辑器分工、国际化、构建 |
+| [doc/test.md](doc/test.md) | 测试策略、11 个后端文件 15 条用例、1 个前端文件 3 条用例、切分依据与 CI 门禁 |
 
 ## 约定
 
-- 依赖方向单向：`api → service → repo → domain`；`ai` / `infra` / `pkg` 为叶子能力层。
-- ID 为带业务前缀的 ULID（`USR_` / `PRJ_` / `CHP_` / `MNU_` …）；业务响应码为字符串（`SUCCESS` / `ERR_*`），HTTP 状态码仍为 int。
-- 业务路由只开放 GET / POST；路径参数放在末尾（`/menu/detail/{MenuULID}`）。
-- 字段带明确后缀（`project_name`、`genre_code`、`created_at`）并有注释；时间出参统一为 RFC3339 字符串。
-- 源文件控制在 500 行内，导出符号有注释，大页面拆分子组件。
+- 依赖方向单向：`api → service → repo → domain`；`ai` / `infra` / `pkg` 不反向依赖上层。
+- 主键为带业务前缀的 ULID（`PRJ_` / `CHP_` / `MSG_` …）；业务码是字符串（`SUCCESS` / `ERR_*`），HTTP 状态码仍是 int。
+- 业务路由只开放 GET / POST，删除走 `POST /xxx/delete`；路径参数放在末尾（`/menu/detail/{MenuULID}`）。
+- 字段带显式后缀（`project_name`、`genre_code`、`created_at`）；时间出参统一 RFC3339 字符串。
+- 源文件 ≤500 行；导出符号有注释；文件头一句话说明职责。
 - 不引入 cgo；不接入向量模型；不开放注册。

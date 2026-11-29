@@ -1,187 +1,126 @@
 # 系统架构
 
-本文说明 NovelWorkbench 的定位、技术选型、分层约束、请求生命周期、启动装配与核心链路。全文只描述当前已实现的设计与取舍。
-
-## 0. 文档地图
-
-按「先看全局、再看细节」的顺序读：
-
-| 顺序 | 文档 | 回答什么问题 |
-| --- | --- | --- |
-| 1 | 本文 | 系统是什么、怎么分层、一次请求怎么走、关键取舍在哪 |
-| 2 | [modules.md](modules.md) | 创作业务模块：项目章节、角色设定、大纲连续性、知识库、对话、提示词、工作流、模型生态 |
-| 2.1 | [platform.md](platform.md) | 平台管理模块：认证、用户角色、菜单导航、审计、应用配置、通知、任务中心与模块依赖 |
-| 3 | [ai.md](ai.md) | 模型网关、提示词资产与注入、上下文装配、检索与流式协议 |
-| 4 | [prompts.md](prompts.md) | 提示词资产的组织方式与维护流程 |
-| 5 | [workflow.md](workflow.md) | 自动化工作流：模板、步骤类型、审核门禁与失败恢复 |
-| 6 | [api.md](api.md) | 接口契约：包络、业务码、中间件链、权限码、特殊端点、分页 |
-| 6.1 | [endpoints.md](endpoints.md) | 按模块分组的完整接口清单 |
-| 7 | [database.md](database.md) | 数据模型：存储分工、命名约定、表结构与枚举 |
-| 7.1 | [storage.md](storage.md) | 存储运行时：非关系存储、启动播种、事务边界、迁移与备份 |
-| 8 | [frontend.md](frontend.md) | 前端工程结构、设计系统、状态与页面实现 |
-| 9 | [security.md](security.md) | 认证、授权、密钥、审计与威胁对策 |
-| 10 | [deploy.md](deploy.md) | 容器、配置、环境变量与运维 |
-| 11 | [test.md](test.md) | 测试策略、保留的用例与集成验证 |
-
-代码约定贯穿全项目：ID 为带业务前缀的 ULID，业务响应码为字符串，字段带明确后缀且有注释，源文件控制在 500 行内。详见本文第 4 节与第 11 节。
-
 ## 1. 系统定位
 
-NovelWorkbench 是前后端分离的 AI 小说创作工作台。以「项目 → 卷 → 章节」为写作主线，把大纲、正文、角色、世界观、知识资料、AI 对话与提示词资产收拢进同一个工作台，同时提供完整的 SaaS 管理能力。
+NovelWorkbench 是前后端分离的 AI 长篇小说创作工作台。写作主线是「项目 → 卷 → 章节」，同一工作台内并存四类资产：结构化故事资产（大纲、角色、设定、连续性账本）、正文与快照、知识资料与全文索引、提示词与工具资产；之上是自动化工作流与 AI 对话两个生产入口，旁边是一套完整的 SaaS 管理面。
 
-| 职责 | 内容 |
+| 关注点 | 结论 |
 | --- | --- |
-| 创作业务 | 项目导航、卷章目录、正文编辑、快照回滚、角色关系、世界观设定、创作规划、连续性看板、知识库检索、提示词资产、AI 流式生成 |
-| SaaS 管理 | 用户、角色权限、菜单与权限目录、审计、登录日志、模型供应商与模型目录、用量分析、运行状态、任务中心、站内通知 |
-
-系统不开放注册，账号只能由管理员在「用户管理」中创建并分配角色。
-
-设计优先级：**稳定性 > 体验 > 性能**。写入动作全部由作者显式触发，AI 产出不自动落库为权威数据；中间件故障降级而非阻断写作。
+| 权威数据 | 业务主数据在 PostgreSQL，文档原文在 MinIO；Manticore 承载可重建的切片索引，以及只存于此的审计 span（`nw_audit`） |
+| 写入时机 | 全部由作者显式触发；AI 产出先进候选态，人工审核后才写回章节正文 |
+| 故障姿态 | PostgreSQL 连不上即退出；其余中间件失败只降级（令牌吊销、异步索引、原文存取、全文检索分别退化） |
+| 检索方式 | 不接向量模型：双词法通道 + RRF 融合 + 可选对话模型重排，结果可解释、索引可整体重建 |
+| 设计优先级 | 稳定性 > 体验 > 性能；查询多一跳、上下文偏长都可接受，数据错乱不可接受 |
 
 ## 2. 总体结构
 
 ```mermaid
 flowchart LR
-  FE[Vue 3 SPA] -->|HTTP/JSON + SSE| API[Gin HTTP API]
-  API --> SVC[service 业务层]
-  SVC --> REPO[repo 数据访问层]
-  SVC --> AI[ai 模型能力域]
-  REPO --> PG[(PostgreSQL 16)]
-  REPO --> REDIS[(Redis)]
-  REPO --> MQ[(RabbitMQ)]
-  REPO --> MINIO[(MinIO)]
-  SVC --> MC[(Manticore 全文索引)]
+  B[浏览器 Vue 3 SPA] -->|HTTP/JSON| N[nginx: SPA + /api 反代]
+  N -->|SSE / JSON| A[Gin HTTP API]
+  A --> S[service 业务层]
+  S --> R[repo 数据访问层]
+  S --> AI[ai 模型能力域]
+  R --> PG[(PostgreSQL 16)]
+  R --> RD[(Redis)]
+  R --> MQ[(RabbitMQ)]
+  R --> MO[(MinIO)]
+  S --> MC[(Manticore)]
   AI -->|OpenAI 兼容 / Anthropic| LLM[模型服务]
+  MQ -.->|索引任务| W[KnowledgeWorker]
+  W --> PG
+  W --> MO
+  W --> MC
 ```
 
-部署形态：前端 nginx 容器 + 后端 Go 容器；中间件可复用宿主机既有实例，也可通过 `docker-compose.yml --profile infra` 本地拉起。后端 `CGO_ENABLED=0` 静态编译，不引入 cgo。
+两个运行实体：`backend`（Go 静态二进制）与 `frontend`（nginx 托管静态资源并反代 `/api`）。中间件可复用既有实例，也可由 `docker-compose.yml` 的 `infra` profile 本地拉起。
 
-### 2.1 模块地图
-
-按业务域划分的模块清单，每个模块的职责、实现路径与设计权衡见 [modules.md](modules.md)。
-
-| # | 模块 | 主要表 | 主要入口 |
-| --- | --- | --- | --- |
-| 1 | 认证与会话 | `users`、`login_logs` | `api/auth_api.go`、`service/auth_service.go` |
-| 2 | 用户与角色权限 | `users`、`roles`、`user_roles` | `service/user_admin_service.go`、`service/role_service.go` |
-| 3 | 菜单与导航 | `menus` | `service/menu_service.go`、`service/menu_permission.go` |
-| 4 | 审计与登录日志 | Manticore `nw_audit`（审计）、`login_logs` | `pkg/access_middleware.go`、`service/audit_service.go`、`service/audit_ai.go`、`repo/audit_schema_repo.go`、`repo/audit_query_repo.go`、`repo/audit_trace_repo.go` |
-| 5 | 应用配置 | `app_settings` | `service/setting_service.go` |
-| 6 | 站内通知 | `notifications` | `service/notification_service.go` |
-| 7 | 任务中心 | `jobs` | `service/job_service.go`、`service/knowledge_worker.go` |
-| 8 | 项目 / 卷 / 章节 | `projects`、`volumes`、`chapters`、`chapter_snapshots`、`word_count_stats` | `service/project_service.go`、`service/volume_service.go`、`service/chapter_service.go` |
-| 8.1 | 自动化工作流 | `workflow_templates`、`workflow_runs`、`workflow_steps` | `service/workflow_*.go`、`api/workflow_api.go`（见 [workflow.md](workflow.md)） |
-| 9 | AI 开书 | 同模块 8（+ `outline_nodes`） | `service/bootstrap_service.go`、`ai/bootstrap.go` |
-| 10 | 角色卡与关系图 | `characters`、`character_relations` | `service/character_service.go` |
-| 11 | 世界观设定与创作笔记 | `lore_settings` | `service/lore_service.go` |
-| 12 | 大纲树与场景卡 | `outline_nodes`、`detailed_scenes` | `service/outline_service.go` |
-| 13 | 连续性 | `temporal_facts`、`foreshadow_hooks`、`chapter_summaries` | `service/continuity_service.go` |
-| 14 | 知识库 | `knowledge_documents`、`knowledge_chunks` + MinIO + Manticore | `service/knowledge_service.go`、`service/knowledge_worker.go` |
-| 15 | AI 对话 | `chat_sessions`、`chat_messages` | `service/chat_service.go`、`service/chat_context.go`、`service/chat_loader.go`、`service/chat_stream.go` |
-| 16 | 提示词资产 | `prompts` | `service/prompt_service.go`、`ai/prompt_assets.go` |
-| 17 | 工具资产 | `tools` | `service/tool_service.go`、`service/tool_executor.go`、`ai/builtin_tools.go`、`ai/check/chapter_check.go` |
-| 18 | 模型生态 | `model_providers`、`model_catalogs`、`model_role_grants`、`model_user_grants` | `service/model_provider_service.go`、`service/model_access_service.go`、`service/model_catalog_service.go` |
-| 19 | 数据总览 | `word_count_stats`、`projects` | `service/stats_service.go` |
-| 20 | 用量分析 | `model_usage_stats` | `service/model_usage_service.go` |
-| 21 | 运行状态 | 无（实时探测） | `service/system_status_service.go` |
-| 22 | 前端工作台装配 | 无（消费上述接口） | `frontend/src/layout`、`frontend/src/store`、`frontend/src/views/Workspace` |
-
-## 3. 技术选型
-
-| 层 | 选型 | 职责 |
-| --- | --- | --- |
-| 后端语言 | Go 1.24 | 静态编译、单二进制部署 |
-| Web 框架 | Gin 1.11 | 路由、参数绑定、中间件链 |
-| ORM | GORM 1.31 + pgx | 关系数据读写与启动期自动迁移 |
-| 配置 | Viper 1.21 | YAML 模板 + `NW_` 环境变量覆盖 |
-| 日志 | Zap 1.28 | 结构化 JSON 日志 |
-| AI 编排 | eino 0.9 + eino-ext | OpenAI 兼容与 Anthropic 对话组件 |
-| 关系存储 | PostgreSQL 16 | 业务主数据、权限、统计、任务状态 |
-| 全文检索 | Manticore HTTP SQL API | CJK ngram 召回，索引可整体重建 |
-| 缓存 | Redis | 登出令牌黑名单 |
-| 队列 | RabbitMQ | 知识库异步索引任务 |
-| 对象存储 | MinIO | 知识库文档原文 |
-| 前端框架 | Vue 3.5 + TypeScript + Vite | SPA，pnpm workspace 单仓 |
-| UI | Element Plus 2.14 | 组件库；品牌令牌与按钮五态覆盖其默认样式 |
-| 状态 / 路由 / HTTP | Pinia、Vue Router、Axios | 认证、项目上下文、包络解包 |
-| 可视化 / 编辑器 | ECharts、AntV X6、CodeMirror 6、marked、docx-preview、vue-pdf-embed | 趋势图、关系图、章节正文、笔记预览、文档预览 |
-| 测试 | Go testing + Vitest | 链路级单元测试 |
-| 部署 | Docker Compose / Podman Compose + GitHub Actions | 镜像构建与发布 |
-
-## 4. 后端分层
-
-依赖方向严格单向：`api → service → repo → domain`；`ai`、`infra`、`pkg` 为叶子能力层，不反向依赖 `api` 或 `service`。
+### 2.1 代码地图
 
 ```
 backend/
-├── cmd/server        装配启动、迁移播种、路由、优雅关闭
-├── configs/          配置模板（凭据留空，环境变量注入）
-├── internal/
-    ├── api           HTTP 处理器与路由注册（27 个文件）
-    ├── service       业务规则、事务边界、上下文装配（58 个文件）
-    ├── repo          SQL 与中间件访问的唯一出口（含 WithTx，32 个文件）
-    ├── domain        DO / REQ / RESP / DTO / VO 唯一定义处（24 个文件）
-    ├── ai            模型网关、提示词装配、内置提示词资产、用量契约（15 个文件）
-    ├── infra         配置加载、连接构造、启动校验
-    └── pkg           ULID、包络、错误、JWT、中间件、密钥封存、审计字段回调与时间工具
+├── cmd/server/main.go        装配与启动（489 行）
+├── configs/config.yaml       配置模板，凭据留空
+└── internal/
+    ├── api/        28 个文件：HTTP 处理器 + router.go 路由注册
+    ├── service/    52 个文件：业务规则、事务边界、上下文装配
+    ├── repo/       31 个文件：SQL 与中间件访问唯一出口（含 tx.go）
+    ├── domain/     25 个文件：DO / REQ / RESP / DTO / VO 与枚举
+    ├── ai/         13 个文件：网关、提示词装配、内置资产、check 子包
+    ├── infra/      6 个文件：配置与五个中间件连接
+    └── pkg/        13 个文件：ULID、包络、错误、JWT、中间件、密钥封存
 ```
 
-`pkg` 各文件：`ulid.go`（带业务前缀的 ULID 生成）、`errors.go`（业务码与 HTTP 状态映射）、`logger.go`（Zap 全局日志）、`time.go`（RFC3339 格式化）、`text.go`（字数统计与文本工具）、`actor.go`（GORM 审计字段回调）、`jwt.go`（签名与校验，含密码版本声明）、`secret.go`（密钥封存）、`access_middleware.go`（鉴权、权限、审计）、`audit_names.go`（审计动作码 → 中文动作名）、`idempotency.go`（写请求幂等）、`middleware.go`（请求 ID、CORS、方法白名单）、`response.go`（统一包络）。
+## 3. 技术选型与理由
 
-`ai` 目录的 `domain_<域>.go` 共 4 个文件（`plan` 做规划 / `draft` 写正文 / `revise` 修问题 / `check` 做质检），一个流程域一个文件，与 [prompts.md](prompts.md) 的 4 个流程 × 2 条矩阵一一对应。
+| 层 | 选型 | 理由 | 代价 |
+| --- | --- | --- | --- |
+| 语言 | Go 1.24，`CGO_ENABLED=0` + `-tags "netgo osusergo"` | 单二进制部署，容器内只需 CA 证书；静态构建在 CI 与镜像中一致 | 不能用依赖 cgo 的库（如部分本地向量库） |
+| Web | Gin 1.11 | 中间件链与分组路由足够表达「鉴权 → 幂等 → 审计 → 权限」的分层收口 | 无内置参数强校验，靠 binding tag |
+| ORM | GORM 1.31 + pgx | 启动期 `AutoMigrate` 承担建表；自定义 `ULIDNamingStrategy` 把 `_ul_id` 归一为 `_ulid` | 无数据库外键，引用完整性由 service 保证 |
+| 配置 | Viper 1.21，前缀 `NW`，`.` → `_` | YAML 模板 + 环境变量覆盖，容器与本地同一份代码 | 需显式 `BindEnv` 全键，否则嵌套键读不到 |
+| 日志 | Zap 1.28（生产配置） | 结构化 JSON，单出口 `pkg.SLogger()` | 无采样与轮转，交给容器日志 |
+| AI 编排 | eino 0.9.23 + eino-ext（openai / claude 组件） | 一套 `schema.Message` 同时驱动双协议与工具调用 | 组件版本需与 eino 对齐 |
+| 关系库 | PostgreSQL 16 | 事务、JSON 列、丰富索引；pgvector 镜像仅为镜像来源，不存向量 | — |
+| 全文 | Manticore HTTP SQL API | CJK ngram 召回质量好，HTTP 接口免客户端依赖，表可 `DROP` 重建 | 无事务，写入需与 PG 对账 |
+| 缓存 | Redis | 只承担登出令牌黑名单与幂等键，故障时降级 | 无缓存层，热数据直接查库 |
+| 队列 | RabbitMQ | 文档索引异步化，失败可重投 | 消费者单进程，水平扩展需额外协调 |
+| 对象存储 | MinIO（S3 协议） | 文档原文与切片分离，索引重建不必重新上传 | 需保证桶存在（`infra.NewMinIO` 自动建桶） |
+| 前端 | Vue 3.5 + Vite 8.2 + TS | 组合式 API + 快速构建；pnpm workspace 抽出 4 个内部包 | 需 `vue-tsc` 类型检查把关节奏 |
+| UI | Element Plus 2.14 | 组件完备，品牌令牌与按钮五态覆盖其变量 | 深度定制需读其 CSS 变量命名 |
+| 编辑器 | CodeMirror 6 | 体积小、按需装配，Markdown 语法与行号可控 | 无富文本能力，靠 Markdown 约定 |
+| 可视化 | ECharts 6 + AntV X6 2.18 | 趋势图与关系图各用其长 | 两个大包，需分包懒加载 |
 
-存量数据不靠外部命令清理，而是由服务在启动期自愈：审计表结构退化时自动 `DROP` 重建（`AuditRepo.rebuildIfDegraded`）、已下线的表与列在迁移后显式删除、模型生态在迁移前后各跑一次去重、知识库在 worker 启动时对账孤儿切片与孤儿对象（`service/knowledge_reconcile.go`）。这样「升级后数据是干净的」是默认行为，不需要运维记住某个命令。
+## 4. 后端分层
 
-| 约束 | 原因 |
-| --- | --- |
-| 请求/响应结构只在 `domain` 定义 | 前后端契约单一事实源 |
-| SQL 只写在 `repo` | service 只调仓储方法，不拼查询条件 |
-| service 持有 `*gorm.DB` 仅作事务入口 | 跨表写入需同一事务，`repo.WithTx` 是唯一封装 |
-| 判定与装配规则下沉为纯函数 | 可见性过滤、作用域优先级、占位符校验、历史收敛可独立单测，不依赖数据库 |
-| Manticore 客户端只在知识库相关 service 使用 | 融合、重排、追踪属于业务语义，不是通用数据访问 |
-| service 不写 HTTP 状态码 | 业务码到状态码的映射集中在 `pkg.HTTPStatusForCode` |
-| api 不写业务判断 | 避免同一规则散落多个处理器 |
-| 业务路由只开放 GET/POST | 删除走 `POST /xxx/delete`，方法白名单强制 |
-| 路径参数放末尾 | `/menu/detail/{MenuULID}`、`/knowledge/content/{DocULID}` |
-| ID 为带业务前缀的 ULID | `PRJ_` / `CHP_` / `MSG_` …，日志可定位业务类型 |
-| 字段使用显式后缀 | `project_name`、`genre_code`、`created_at`、`created_by` |
-| 时间出参为 RFC3339 字符串 | VO/DTO 的时间字段一律 `string`，由 `pkg.FormatTime` 转换；不用毫秒整数，避免与 `time.Time` 同名字段语义冲突 |
-| 审计字段自动填充 | `BaseDO` 带 `created_by` / `updated_by`；`AuthMiddleware` 把用户 ULID 注入 context，GORM 回调在写入前补齐，service 不手写 |
-| 权限码由菜单表登记 | 新增权限只需在「菜单管理」登记一行，角色页自动可见 |
-| 单文件 ≤500 行 | 控制认知负载，超限按同域拆分 |
+依赖方向严格单向：`api → service → repo → domain`。`ai`、`infra`、`pkg` 是叶子能力层，只能被上层依赖。
+
+| 层 | 职责 | 禁止事项 |
+| --- | --- | --- |
+| `api` | 绑定与校验请求、调用 service、用 `pkg.Ok` / `pkg.FailErr` 输出包络、SSE 写出（`sseChatWriter`） | 写业务判断、拼 SQL、直接改状态 |
+| `service` | 业务规则、归属校验、事务边界（`repo.WithTx`）、上下文装配、审计子 span 记录 | 写 HTTP 状态码、写 SQL 字符串 |
+| `repo` | 唯一 SQL 出口；中间件客户端（Redis / RabbitMQ / MinIO / Manticore）封装 | 含业务判断、返回 VO |
+| `domain` | `XxxDO` / `XxxREQ` / `XxxRESP` / `XxxDTO` / `XxxVO` 与全部枚举常量 | 依赖上层包、发起 IO |
+| `ai` | 模型网关（`Client`）、上下文优先级与收敛（`AssembleContext`）、提示词渲染（`RenderPrompt`）、内置资产（`prompt_assets.go`、`builtin_tools.go`、`check`） | 接触存储、读数据库、写 HTTP |
+| `infra` | 配置加载与五个中间件连接构造、启动校验 | 含业务逻辑 |
+| `pkg` | ULID、包络、`BizError`、JWT、中间件、AES-256-GCM 密钥封存、审计字段回调、文本与时间工具 | 依赖 `service` 或 `api` |
+
+层间契约的三条硬约束：
+
+1. 请求/响应结构只在 `domain` 定义，前后端契约单一事实源。
+2. 业务码到 HTTP 状态的映射只在 `pkg.codeHTTPStatus`（`HTTPStatusForCode`）一处。
+3. service 持有 `*gorm.DB` 只为事务入口，跨表写入必须走 `repo.WithTx`。
+
+判定与装配规则下沉为纯函数，可脱离数据库单测：`buildContextBlocks`、`buildChatMessages`、`condenseHistory`、`AssembleContext`、`fuseSearchResults`、`check.Analyze`、`buildPermCatalog`、`parseReviewVerdict`、`normalizePublishText`、`readinessScoreOf`。
 
 ## 5. 请求生命周期
 
-中间件顺序（`api.NewRouter`）：
+中间件顺序由 `api.NewRouter` 固定：
 
-`Recovery → RequestID → Logger → CORS → MethodWhitelist → Auth → Idempotency → Audit → RequirePerm`
-
-| 中间件 | 行为 |
-| --- | --- |
-| Recovery | 捕获 panic，记日志并输出 `ERR_INTERNAL` |
-| RequestID | 读取或生成 `REQ_` 前缀 ULID，写入日志与响应头 `X-Request-ID` |
-| Logger | 出口层记录方法、路径、状态码、耗时、请求 ID |
-| CORS | 放行前端访问；`OPTIONS` 预检不进入业务 |
-| MethodWhitelist | 仅放行 GET / POST |
-| Auth | 解析 Bearer 令牌 → 查黑名单 → 校验用户状态与密码版本 → 注入 `user_ulid` |
-| Idempotency | 写动作带 `Idempotency-Key` 时只执行一次并缓存 2xx 首响应；查询类 POST 直接放行 |
-| Audit | POST 且不在跳过名单时落审计到 Manticore（请求体 + 响应体，失败只告警）；工作流步骤与 AI 调用另写子 span |
-| RequirePerm | 按权限码收口管理接口，缺失返回 `ERR_FORBIDDEN` |
-
-白名单：免鉴权仅 `/api/v1/auth/login`；免审计为登录、登出与 `/api/v1/chat/send`（会话正文不入审计）；免幂等同为登录与登出（重放登录会把旧令牌再发一次）。`/health`、`/ready` 挂在根引擎，不经过鉴权、幂等与审计。
-
-统一响应包络（`pkg.Ok` / `pkg.Fail`）：
-
-```json
-{
-  "resp_code": "SUCCESS",
-  "resp_message": "ok",
-  "trace_id": "REQ_01HZX...",
-  "data": {}
-}
+```
+Recovery → RequestID → Logger → CORS → MethodWhitelist → [/health /ready]
+/api/v1: Auth → Idempotency → Audit → RequirePerm（按分组挂载）
 ```
 
-业务码到 HTTP 状态的映射只维护在 `pkg` 一处：
+| 中间件 | 关键行为 |
+| --- | --- |
+| `RecoveryMiddleware` | 捕获 panic，记录堆栈，输出 `ERR_INTERNAL` |
+| `RequestIDMiddleware` | 透传或生成 `REQ_` 前缀 ULID，写响应头 `X-Request-ID`，并放进 request context 供后台链路复用 |
+| `LoggerMiddleware` | 出口记录 method / path / status / latency_ms / request_id |
+| CORS | 允许 GET / POST / OPTIONS，暴露 `X-Request-ID` 与 `Idempotent-Replay`，预检不进业务 |
+| `MethodWhitelistMiddleware` | 非 GET / POST 直接 `ERR_INVALID_PARAM` |
+| `AuthMiddleware` | 解析 Bearer → 查 Redis 黑名单 → 校验用户状态与 `PwdEpoch` → 注入 `user_ulid` 与 `pkg.WithActor` |
+| `IdempotencyMiddleware` | 仅 POST + 末段命中 `idempotentActionVerbs`（create/save/update/delete/…）+ 带 `Idempotency-Key` 时生效；同键同体重放首响应（`Idempotent-Replay: true`），同键异体拒绝，非 2xx 释放键 |
+| `AuditMiddleware` | POST 且不在跳过名单时落 `http` span；请求体与响应体各采样 32KB，凭据字段脱敏 |
+| `RequirePermMiddleware` | 校验权限码，失败 `ERR_FORBIDDEN`；无权限码的路由为「登录即可访问」，数据范围由归属校验收窄 |
+
+白名单：免鉴权仅 `/api/v1/auth/login`；免审计为登录、登出与 `/api/v1/chat/send`（会话正文不入审计）；免幂等同为登录与登出。`/health` 与 `/ready` 挂在根引擎，不经鉴权、幂等与审计；`/ready` 探测 PostgreSQL，失败返回 `ERR_STORAGE`（HTTP 503）。
+
+统一包络（`pkg.Ok` / `pkg.Fail`）：
+
+```json
+{ "resp_code": "SUCCESS", "resp_message": "ok", "trace_id": "REQ_01H…", "data": {} }
+```
 
 | 业务码 | HTTP | 语义 |
 | --- | --- | --- |
@@ -196,154 +135,154 @@ backend/
 | `ERR_STORAGE` | 503 | 存储 / 检索 / 队列异常 |
 | `ERR_INTERNAL` | 500 | 服务内部错误 |
 
-两个端点不使用该包络：`/chat/send` 返回 SSE 事件流，`/knowledge/content` 返回文件字节流。
+两个端点不走包络：`POST /api/v1/chat/send` 返回 `text/event-stream`（`data: {json}` 行 + `: ping` 心跳，响应头带 `X-Accel-Buffering: no`），`GET /api/v1/knowledge/content/{DocULID}` 返回文件字节流。
 
-## 6. 启动装配
+## 6. 启动装配顺序
 
-`backend/cmd/server/main.go` 的顺序：
+`cmd/server/main.go` 的 `main()` 顺序不可交换：
 
-1. 初始化 Zap 与配置（`infra.LoadConfig`，启动期校验关键项）。
-2. 连接 PostgreSQL（失败即退出）→ 迁移前先跑一次模型生态去重（`service/model_catalog_dedupe.go`）→ `AutoMigrate` 声明 36 张表（失败即退出；唯一索引冲突时去重后再迁移一次；`audit_logs` 启动即删，PG 实际存活 35 张）→ 迁移后再跑一次去重 → 清理已下线结构（删 `audit_logs` 表、会话摘要列与下线表列）。
-3. 连接 Redis / RabbitMQ / MinIO / Manticore；失败只告警并降级。
-4. 构造仓储 → 服务 → 中间件 → 路由。
-5. 播种：内置提示词（4 个创作流程共 8 条任务提示词，按内容指纹升级）、6 个内置工具、3 个内置工作流模板、默认配置、内置角色、内置菜单 29 行（失败即退出）；用户表为空时创建引导管理员。
-6. 可选播种出厂模型供应商（配置了网关地址与模型名，且按供应商名或 BaseURL 查不到同名/同网关行时）。
-7. 启动知识库索引 worker（RabbitMQ 消费）。
-8. 监听端口；收到 SIGINT/SIGTERM 后优雅关闭 HTTP、worker、连接池。
+1. `pkg.SetLogger(zap.NewProduction())`；`infra.LoadConfig("")` 读 `configs/config.yaml` 并施加 `NW_*` 覆盖，校验 `jwt.secret`、`postgres.host/dbname`（缺失即 `os.Exit(1)`）。
+2. `signal.NotifyContext`（SIGINT / SIGTERM）。
+3. `infra.NewPostgres` → `pkg.RegisterActorCallbacks`（审计字段回调）。
+4. `dedupeModelEcosystem(ctx, db, "迁移前")` → `db.AutoMigrate(31 张表)` → 模型生态 5 张表单独迁移（唯一索引冲突时去重后重试一次）→ `dedupeModelEcosystem(…, "迁移后")`。
+5. 自愈清理：删 `audit_logs` 表、删会话列 `summary_text` / `compact_at`、删下线表（`skills` / `skill_references` / `prompt_profiles` / `slash_commands`）与下线列（`chat_messages.skill_code` 等）。
+6. `infra.NewRedis`（未配置即退出；Ping 失败告警降级）→ `NewRabbitMQ` → `NewMinIO`（自动建桶）→ `NewManticore`（Ping 失败告警降级）。
+7. `pkg.NewJWTSigner(cfg.JWT.Secret, cfg.JWTExpireTTL())`，构造 27 个仓储与 28 个服务 / worker 实例（含 `ai.NewClient` 与 `SetUsageRecorder`）。
+8. 出厂供应商播种：配置了 `NW_AI_BASE_URL` 与 `NW_AI_CHAT_MODEL` 且按名称或 BaseURL 查不到时，建供应商 + 默认模型并授权内置角色（`SeedDefault`），随后 `MigrateLegacyModels`。
+9. 内置资产播种，顺序固定：`toolService.SeedDefaults` → `promptService.SeedDefaults` → `workflowService.SeedDefaults` → `settingService.SeedDefaults` → `menuService.SeedDefaults` → `roleService.SeedDefaults`（依赖菜单已登记权限码）→ `userAdminService.BootstrapAdmin("admin", …, cfg.App.AdminPassword)`。失败一律 `os.Exit(1)`。
+10. 后台任务：`auditService.EnsureSchema` + `go RunRetentionJob`（启动先清一次，之后每日配置时刻）、`go workflowService.RecoverInterrupted`、`go knowledgeWorker.Run`。
+11. 构造三个中间件（`pkg.AuthMiddleware` / `pkg.AuditMiddleware` / `pkg.IdempotencyMiddleware`）、`SystemStatusService`（五个依赖探针闭包 + 模型能力探测）、`BootstrapService`，注入 `api.RouterDeps`。
+12. `http.Server`（`WriteTimeout=0` 支持 SSE）监听 `cfg.ServerAddr()`；收到信号后 5 秒内关 HTTP、等 worker、关连接池。
 
-播种是幂等的：按业务编码查缺补插，已存在的内容按内容指纹升级，因此重启与升级不会产生重复数据，也不会覆盖作者改过的展示字段。
+播种幂等：按业务编码查缺补插，已存在内容按内容指纹升级（提示词与工具带 `customized_flag`，作者改过即不再覆盖）。模型生态去重是 `service.DedupeModelCatalogs`，失败只告警。
 
 ## 7. 核心链路
 
-### 7.1 登录与权限
-
-- 账号由管理员创建，密码 bcrypt 存储，API 永不返回哈希。
-- 登录签发 HS256 JWT（默认 7 天），返回用户信息与角色编码；权限码由 `GET /menu/nav` 下发。
-- 登出把令牌写入 Redis 黑名单，TTL 取令牌 `expires_at - issued_at`（签发时长）。
-- **权限码单一事实源是菜单表**：`menus.perm_code` 即权限登记，权限目录由菜单汇总，角色勾选后立即生效，无需权限码表或角色-菜单关联表。
-- 权限逐请求查库（`RoleService.HasPerm`），管理接口流量低，这一跳可接受。
-
-### 7.2 项目与写作台
-
-- 项目是创作资源隔离边界，所有创作表带 `project_ulid`；章节表冗余该列，鉴权不必多表 join。
-- 正文更新时服务端计算字数，按差值维护项目累计字数与当日统计。
-- 快照用于留档与回滚；快照恢复重新计算字数。
-- 前端侧边栏有项目切换器，URL 中的 `project_ulid` 优先级最高，路由变化反写 Pinia store。
-
-### 7.3 AI 对话
+### 7.1 AI 对话
 
 ```mermaid
 sequenceDiagram
-  participant FE as 前端
-  participant API as chat_api
-  participant SVC as chat_service
-  participant RAG as knowledge_service
-  participant AI as ai.Client
+  participant FE as 前端 AiPanel
+  participant API as chat_api.Send
+  participant SVC as ChatService.Send
+  participant CTX as chat_loader+chat_context
+  participant KB as KnowledgeService.Search
+  participant AI as ai.Client.StreamWithTools
   FE->>API: POST /chat/send
-  API->>SVC: Send(ctx, req, writer)
-  SVC->>SVC: 提示词解析（项目提示词覆盖全局）
-  SVC->>RAG: 混合检索（词法 + RRF + 可选重排）
-  RAG-->>SVC: 召回切片与追踪
-  SVC->>SVC: 上下文装配（优先级排序，不丢块）
-  SVC->>SVC: 落库用户消息
-  SVC->>AI: Stream(身份 + 上下文 + 指令 + 历史 + 用户输入)
-  AI-->>SVC: 增量文本
-  SVC-->>API: SSE chunk（seq 递增）
-  SVC->>SVC: 事务落库助手消息与 AI 字数
-  SVC-->>API: SSE done（含召回依据与本轮工具编码）
+  API->>SVC: Send(ctx, userULID, req, writer)
+  SVC->>SVC: resolvePrompt（prompt_code 或首 token /code）
+  SVC->>SVC: resolveSession + condenseHistory（历史全量，仅收敛单条超长）
+  SVC->>CTX: loadContextInput（@引用校验 + 全量角色 / 设定）
+  CTX->>KB: Search(hybrid) 召回切片
+  SVC->>SVC: buildContextBlocks → AssembleContext（按优先级）
+  SVC->>SVC: 落库用户消息；buildChatMessages（系统 ×3 + 历史原生角色 + 用户）
+  SVC->>AI: 流式生成（带工具声明）
+  AI-->>SVC: thinking / chunk / tool_calls
+  SVC->>SVC: executeToolCalls → tool 消息回填（≤4 轮）
+  SVC-->>API: SSE chunk（seq 递增，15s 心跳）
+  SVC->>SVC: WithTx 落库 assistant 消息 + AI 字数
+  SVC-->>API: SSE done（引用依据 + 工具编码 + 完整思考）
 ```
 
-关键机制见 [ai.md](ai.md)。设计取舍：单链路（所有生成走 `/chat/send` + 提示词码）保证上下文、容错与审计只有一处实现。
+要点：上下文块优先级为当前章 100 / 显式引用 90 / 召回 70 / 章节梗概 60 / 全量角色设定 50，单块超长保留首尾（显式引用 20000 rune、其余 6000），不按总预算丢弃。提示词、上下文与任务指令都以系统级消息下发，用户输入始终是用户级消息；历史以原生 role 追加，两处不重复注入。模型不可用时在流开始前返回 JSON 包络（`ERR_AI_PROVIDER` / `ERR_FORBIDDEN`），流开始后只能经 SSE `error` 事件告知。客户端断开则 `completed=false`，不落 assistant 消息但保留用户消息。
 
-### 7.4 AI 开书
-
-一句创意直接长出可写的项目骨架，解决「新建项目后面对空白卷章不知道从哪下手」的冷启动问题。
+### 7.2 自动化工作流
 
 ```mermaid
 flowchart LR
-  IDEA[一句创意] --> PLAN["plan：生成方案<br/>书名/卖点/卷章/角色/设定"]
-  PLAN --> EDIT[作者逐字段修改]
-  EDIT --> APPLY["apply：单事务落库<br/>项目+卷章+角色+设定+两级大纲"]
-  APPLY --> WRITE[进入写作台]
+  QS[QuickStart / CreateRun] --> RUN[(workflow_runs queued)]
+  RUN --> EX[workflowRunner.start goroutine]
+  EX --> CH[executeRun 逐章]
+  CH --> D[draft 写候选正文]
+  D --> K[check 量化体检]
+  K -->|分数 < gate_score| R[revise 按问题修订]
+  K -->|达标| R2[revise 跳过]
+  R --> V[review AI 复审严格 JSON]
+  R2 --> V
+  V --> G{人工审核门禁}
+  G -->|Approve| AP[apply 写回 + 快照]
+  G -->|Reject 带意见| D
+  AP --> S[summary 写章节摘要]
+  S --> NX{还有章节}
+  NX -->|是| CH
+  NX -->|否| DONE[succeeded]
 ```
 
-生成走流式累积（结构化长输出在非流式下会长时间无响应头，被网关首包超时打断），方案只生成不落库；作者确认后由单个事务一次性写入，失败整体回滚。枚举收敛与规模裁剪在服务层完成，不依赖模型自觉。详见 [modules.md](modules.md) 的 AI 开书一节。
+执行约束：`workflowRunner` 用 `activeSet` 保证同一运行不并发；总超时 = 60 分钟 + 20 分钟 × 章节数，单 AI 步骤 10 分钟；步骤边界检查 `PauseRequestedFlag` / `CancelRequestedFlag`；`current_index` 与 `current_step_index` 落库，审核通过后从门禁下一步继续。候选正文存 `workflow_runs.candidate_text`，`applyCandidate` 写回前先 `CreateSnapshot` 留档（`ChangeNote="工作流定稿前留档"`）并按差值维护项目字数。`RecoverInterrupted` 把 `running` 退回 `queued` 并重新调度，避免停机后永久卡住。步骤是后台链路、不经 HTTP 中间件，因此 `SetAuditRecorder` 显式注入审计写入器。
 
-### 7.5 知识库
+### 7.3 知识库索引与检索
 
-上传 → MinIO 原文 + `pending` 文档行 → RabbitMQ 任务 → worker 提取/切片/哈希去重 → 写 PostgreSQL 切片与 Manticore 索引 → `indexed`。检索为双词法通道 + RRF 融合 + 可选对话模型重排，全程可追踪。权威数据始终在 PostgreSQL 与 MinIO，索引可随时重建。
+写入链路：`KnowledgeService.Upload` 校验扩展名（txt / md / docx / pdf）与大小上限 → `ObjectRepo.PutObject` 存原文 → 建 `knowledge_documents` 行（`doc_status_code=pending`）→ `enqueueIndexJob` 投 RabbitMQ 与 `jobs` 行（投递失败置 `failed`）。`KnowledgeWorker.handleIndexJob` 取任务，`indexDocument` 依次：读原文 → `extractDocumentText` 提取文本 → `chunkText` 按 `chunk_size` / `chunk_overlap` 切片 → 按 `content_hash` 复用既有切片 ID → `repo.WithTx` 内删旧切片并批量插入 → `syncManticoreChunks` 全量覆盖全文（失败只告警，keyword 通道降级）→ 置 `indexed` 并写 `chunk_count` / `total_token_count`。失败按 `maxIndexRetryCount=3` 重试并置 `failed`，完成或失败都发站内通知。
 
-### 7.6 创作规划与连续性
+读取链路（`SearchWithTrace`）：
 
-- 大纲树以项目为根，节点覆盖卷 / 幕 / 故事块 / 章节；父子关系与成环由 service 校验，含子节点不可直接删除。
-- 场景卡挂在大纲节点上，记录出场角色、地点、冲突、节奏、入场/出场状态、目标与关键选择。
-- 连续性由时序事实、伏笔钩子、章节摘要三本账组成；事实需显式复核（确认/取代/过期）才成为依据，AI 产出默认只是候选。
-- 章节摘要带内容哈希与状态，正文变化后可标记 stale，避免过期证据进入上下文。
+1. `extractQueryTerms`：CJK 连续串切 2-gram，拉丁按字母数字切词去重。
+2. 两个词法通道：`searchKeywordChannel(…, "term")` 用 `term1 | term2`，`"phrase"` 用整串，均对 `@chunk_text` 做 MATCH 并限定 `project_ulid`。
+3. `fuseSearchResults` 以 RRF 融合，`score = Σ 1/(60 + rank)`，取 `topK+8` 进入重排。
+4. `maybeRerank`：取 `DefaultChatSpec`，8 秒超时让对话模型输出 ID 序列（`ai.ParseRerankIDs` 只接受候选集内 ID），失败则按检索得分排序并把原因写进 `trace.rerank_note`。
+5. 返回 `ResultList` 与 `Trace`（`query_terms` / `query_expr` / `candidate_count` / `selected_ids` / `rerank_note`）。`topK` 由 `resolveRAGTopK` 解析：应用配置 `rag_top_k` 有效则用它，否则回落 `app.rag_top_k`（默认 6）。
 
-### 7.7 设定与关系
-
-角色卡记录基础信息、性格、目标、秘密、声音特征与当前状态；角色关系由起点、终点与描述构成，前端用 AntV X6 渲染。世界观设定按分类（世界背景 / 规则 / 地点 / 物品 / 事件）管理。创作笔记复用设定表，`lore_type_code = note`，私人笔记永不进入 AI 上下文。
-
-### 7.8 可观测性
-
-- 用量：按供应商、模型、调用类型聚合调用数、token、延迟、成功率；一次调用只记一条，流式在流结束时记账，网关未返回 token 时计入 `unknown_usage_count` 而 token 记 0；内存缓冲 5 秒批量落库。
-- 运行状态：探测 PostgreSQL / Redis / RabbitMQ / MinIO / Manticore 与模型健康，展示耗时与结论。
-- 审计：Manticore `nw_audit` 以 span 模型记录（`http` / `workflow_step` / `ai_call` / `system`，`job` 预留），一行一个 span，`parent_span_code` 串父子；所有 POST 都读 body 提取目标（≤32KB，凭据脱敏），响应体一并落库；动作码补中文名，AI 调用另记模型名与 token。
-- 任务中心：`jobs` 表状态机 `queued → running → success|failed`，失败可重试。
+索引可重建：`ensureManticoreSchema` 建表并校验 `ngram_len`，表结构退化时 `DROP` 重建后由 `rebuildManticoreIndex` 从 PG 切片回灌；`knowledge_reconcile.go` 在 worker 启动时对账孤儿切片与孤儿对象。
 
 ## 8. 前端架构
 
-前端是 pnpm workspace 单仓：根应用 + 4 个内部包（`@novelworkbench/components` / `hooks` / `request` / `styles`）。
-
 ```
-frontend/
-├── packages/     内部包：图标与主题组件、表单 hooks、请求客户端、设计令牌与按钮五态
-├── src/
-│   ├── api         请求薄封装（http.ts）、后端契约类型（contracts.ts）与业务模块
-│   ├── request     请求实例：注入令牌、解包包络、401 会话过期
-│   ├── components  Logo / Breadcrumb / TagsView / ContextMenu / Collapse / Echart / ConfigGlobal / UserInfo / Backtop / Error
-│   ├── composables usePageQuery（分页列表状态）、useSSE（流式解析与请求）
-│   ├── layout      Layout 外壳 + 顶栏、后端驱动导航、项目切换、通知铃铛
-│   ├── router      静态路由表（页面组件在此声明，菜单只控可见性）
-│   ├── permission  唯一全局守卫：登录态、导航加载、页面权限码
-│   ├── store       user / menu / project / app / locale / tagsView / notification
-│   ├── locales     界面壳文案（zh-CN）
-│   └── views       登录、仪表盘、写作台、创作规划、连续性、角色、设定、知识库、笔记、
-│                   模型、提示词、工具、通知、个人中心、管理端各页、系统设置
+frontend/src/
+├── main.ts        装配顺序：setupStore → setupPermission → setupI18n → setupGlobCom → ElementPlus → setupRouter → mount
+├── permission.ts  唯一全局守卫：登录态、动态路由注册、项目作用域补全、meta.permCode 兜底
+├── router/        常量路由（登录 / 重定向 / 404 / 业务壳），业务页由导航树动态 addRoute
+├── store/         user / permission / project / app / locale / tagsView / notification
+├── api/           21 个模块（含 contracts.ts 契约类型与 http.ts 薄封装）
+├── request/       请求实例：注入令牌、解包包络、401 清会话
+├── composables/   usePageQuery（分页列表状态）、useSSE（parseSseBuffer / streamSsePost）、useRowAction
+├── layout/        Layout.vue 四种布局 + 顶栏、导航、项目切换、通知铃铛
+├── components/    全局组件（Breadcrumb / TagsView / Echart / ConfigGlobal 等）
+└── views/         85 个 .vue：写作台、工作流、创作规划、连续性、素材库、管理端、系统设置…
+frontend/packages/  @novelworkbench/{components,hooks,request,styles}
 ```
 
-交互约定：按钮五态（默认/悬停/按下/禁用/加载，悬停放大、按下缩小）、异步动作必有反馈、列表具备加载与空态、危险操作二次确认、路由切换有过渡、AI 流式输出可中止。侧边栏由 `GET /menu/nav` 决定显示什么，页面组件静态声明，因此改菜单不需要前端发版。
+数据流：`GET /menu/nav` 一次返回 `menu_tree_list` 与 `perm_code_list`，`userStore.loadNav` 缓存两者，`permissionStore.generateRoutes` 调 `buildRoutes` 生成路由记录，`permission.ts` 逐个 `router.addRoute('Root', …)`；`hasPerm` 支持 `*` 通配。因此新增页面只需后端登记菜单 + 前端存在对应组件文件，改菜单不用前端发版。项目作用域页面路由带 `:project_ulid`，守卫在导航时用 `projectStore` 的当前项目替换，直接输 URL 也能补齐。
 
-前端细节见 [frontend.md](frontend.md)。
+流式：`/chat/send` 用 `fetch` + `ReadableStream`（axios 不支持流式），`parseSseBuffer` 只消费完整行、把半行留在 `restText`，`applyStreamEvent` 归并 `thinking` / `chunk` / `done` / `error`，思考在正文出现后自动收起。
 
 ## 9. 部署架构
 
-- 后端镜像：多阶段构建，最终只含二进制与 CA 证书，`CGO_ENABLED=0`。
-- 前端镜像：Node 构建静态资源，nginx 托管 SPA、反代 `/api/`、关闭 SSE 缓冲。
-- 本地：`docker-compose.yml` 提供应用容器与可选 `infra` profile。
-- 云主机：`deploy/podman/` 用 Podman Compose 加入既有中间件网络，`deploy.sh` 完成构建、重建与健康自检。
-- CI：push / PR 触发 vet、build、test 与前端构建；tag 触发镜像发布到 GHCR。
+| 形态 | 组成 | 入口 |
+| --- | --- | --- |
+| 本地全栈 | `docker compose --profile infra`：backend、frontend + postgres、redis、rabbitmq、minio、manticore | `http://<host>:14399`（nginx） |
+| 仅应用 | `docker compose up -d`：backend + frontend，中间件指向 `.env` 中的既有实例 | 同上 |
+| 云主机 | `deploy/podman/deploy.sh`：组装预构建二进制与 `dist` → `podman build` → `podman-compose up -d --force-recreate` → `/health` `/ready` `/healthz` 三重自检 | 同上 |
 
-部署细节见 [deploy.md](deploy.md)。
+镜像：`backend/Dockerfile` 多阶段，构建阶段 `GOTOOLCHAIN=local`、`CGO_ENABLED=0`、`-tags "netgo osusergo" -ldflags="-s -w"`，运行阶段 alpine + CA 证书 + 非 root 用户 10001；`frontend/Dockerfile` 用 corepack 固定 pnpm 10.34.9 构建，nginx 1.27-alpine 托管。`frontend/nginx.conf.template` 关键点：`resolver` 按请求重解析上游（容器重建不残留旧 IP）、`client_max_body_size` 与 `NW_APP_UPLOAD_MAX_MB` 对齐、`/api/` 关闭 `proxy_buffering` 且 `proxy_read_timeout 3600s`、`index.html` 强制回源校验。
+
+CI（`.github/workflows/ci.yml`）：后端 `go vet ./...` → `CGO_ENABLED=0 go build -tags "netgo osusergo" ./...` → `go test -count=1 -shuffle=on ./...`；前端 `pnpm install --frozen-lockfile` → `pnpm test` → `pnpm build`（含 `vue-tsc --noEmit`）；两个镜像构建通过后 job 才绿。`release.yml` 在 `v*` tag 上推 GHCR 的 `backend` / `frontend` 镜像（`:tag` 与 `:latest`）。
 
 ## 10. 设计取舍
 
-| 决策 | 收益 | 代价 |
+| 选择 | 代价 | 为什么值 |
 | --- | --- | --- |
-| 单 AI 链路 | 行为一致、排错路径唯一 | 一键生成需前端两步：发问 + 插入 |
-| 不使用向量模型 | 部署轻、成本可控、结果可解释 | 同义改写召回弱于语义向量，靠查询词扩展与 chat 重排补偿 |
-| 关键词索引可重建 | 数据一致、删除可控 | 需要异步任务与状态机 |
-| 审计同步落库 | 顺序一致、不丢记录 | 高写入量时表是热点；当前规模可接受 |
-| 权限逐请求查库 | 改角色立即生效 | 管理接口多一跳查询；流量极低可接受 |
-| 笔记复用设定表 | 少一张表与一套 CRUD | 设定与笔记共用分类字段，笔记固定为 `note` |
-| 无数据库外键 | 迁移与批量写入不受约束校验拖累 | 引用完整性只能由 service 保证 |
-| 菜单即权限登记 | 新增权限零代码改动 | 菜单表承担两重语义，改动需谨慎 |
-| 静态路由 + 后端菜单 | 改菜单无需前端发版 | 新增页面必须同时改前端路由表 |
-| 历史全量注入 | 不丢任何一条上下文，行为确定 | 上下文变长、token 消耗上升 |
+| 全部生成走单链路 `/chat/send` + 提示词编码 | 一键生成需前端两步（发问 + 插入正文） | 上下文装配、容错、用量与审计只有一处实现，行为可预测 |
+| 不接入向量模型 | 同义改写召回弱于语义检索 | 部署轻、成本可控、召回依据可展示；用 2-gram 查询扩展 + 对话模型重排补偿 |
+| 切片索引放 Manticore、切片正文以 PG 为准 | 需要异步任务、状态机与对账 | 检索表可整体 `DROP` 重建而不丢数据；写入失败只降级 keyword 通道 |
+| 审计同步写入 Manticore | 高写入量时表是热点；Manticore 无事务 | 一次请求一行、调用瀑布可还原；当前规模下延迟可接受，失败只告警 |
+| 权限逐请求查库（`RoleService.HasPerm`） | 每个受管接口多一跳 | 改角色立即生效，不需要缓存失效逻辑；管理接口流量极低 |
+| 菜单即权限登记（`menus.perm_code`） | 菜单表承担导航与权限两重语义 | 新增权限零代码改动，角色页自动可见，避免权限码表与角色-菜单表 |
+| 无数据库外键、硬删除 | 引用完整性只能由 service 保证 | 迁移与批量写入不受约束拖累，唯一索引不被软删除占位 |
+| 历史全量注入，只收敛单条超长 | 上下文变长、token 消耗上升 | 作者要的是完整脉络；截断整段对话会丢失关键约束 |
+| 候选正文与章节正文分离 | 多一张运行表字段、多一次写回 | 审核前不污染权威正文，退回可无限重跑，写回前自动留快照 |
+| 就绪度只提示不拦截 | 作者可能带着缺口开跑 | 素材缺口是创作判断而非系统错误，硬拦会把主路径变成配置作业 |
+| 前端静态路由 + 后端菜单 | 新增页面必须同时改前端组件 | 改菜单、调顺序、改权限码都不用发版 |
+| 幂等键按「用户 + 路径 + 键」缓存首响应 24 小时 | 需 Redis，键值占空间 | 弱网重发与重复点击不会产生两章正文；同键异体明确拒绝而非猜测 |
 
 ## 11. 质量约束
 
-- Go 与前端源文件控制在 500 行内；导出符号有注释；文件头一句话说明职责。
-- 业务规则优先写成纯函数，测试直接驱动，不引入数据库与 mock 框架。
+- 源文件 ≤500 行：后端最长 `service/workflow_steps.go` 495 行，前端最长 474 行；超限按同域拆分（写作台拆成 `Workspace/` 下 17 个文件）。
+- 导出符号必须有注释；文件头一句话说明职责（如 `// 本文件实现…`）。
+- 命名：主键 `xxx_ulid`，编码 `xxx_code`，名称 `xxx_name`，布尔 `xxx_flag`，时间 `xxx_at`；JSON 与列名一致。
+- ID：`pkg.NewULID(domain.IDPrefixXxx)`，格式 `PREFIX_26位ULID` 大写，前缀必须来自 `domain` 常量。
+- 时间出参一律 RFC3339 字符串（`pkg.FormatTime`，零值空串）；不用毫秒整数。
+- 业务码是字符串常量，HTTP 状态码只在 `pkg` 映射；service 不写状态码。
+- 业务规则优先纯函数，测试直接驱动，不引入数据库与 mock 框架。
+- 错误用 `pkg.NewBizError` / `pkg.WrapBizError`，`pkg.AsBizError` 把非业务错误归为 `ERR_INTERNAL`。
 - 不引入 cgo、不引入向量模型、不为几行不可复用代码抽函数。
 - 文档只描述当前设计与实现。

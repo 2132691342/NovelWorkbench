@@ -1,6 +1,6 @@
-// 知识库链路的回归：文档切片 → 查询词抽取 → 双通道融合 → 重排解析 → 索引结构迁移。
-// 切片与融合是同一条检索链路的上下游，索引迁移发生在每次启动、会重建已有索引，
-// 必须能单独守住，因此合并为一条用例并分环节标注。
+// 检索链路回归：文档切片 → 查询词抽取 → RRF 双通道融合 → 重排解析 → 索引结构迁移。
+// 索引迁移发生在每次启动、会重建已有索引，因此与检索同文件但独立成段；
+// 任一步偏移都表现为「检索召回不对」或「升级后检索整页失效」。
 
 package service
 
@@ -22,74 +22,61 @@ func searchHit(chunkULID string) domain.KnowledgeChunkVO {
 	return domain.KnowledgeChunkVO{ChunkULID: chunkULID, ChunkText: chunkULID}
 }
 
-// TestKnowledgeRetrievalChain 覆盖一次检索从「原文」到「排序结果」的完整链路：
-// 切片 → 查询词抽取 → RRF 双通道融合 → 单通道排序 → 重排解析与 fail-open。
+// TestKnowledgeRetrievalChain 覆盖一次检索从原文到排序结果，以及启动时的索引迁移。
 func TestKnowledgeRetrievalChain(t *testing.T) {
 	// 环节1：切片。重叠窗口保留上下文，非法 overlap 收敛防死循环，空白不产出切片。
 	if chunks := chunkText("   \n  ", 100, 10); len(chunks) != 0 {
-		t.Fatalf("空白文本不应产出切片: %v", chunks)
+		t.Fatalf("空白文本不应产出切片：%v", chunks)
 	}
 	chunks := chunkText("abcdefghijklmnopqrstuvwxy", 10, 3)
 	want := []string{"abcdefghij", "hijklmnopq", "opqrstuvwx", "vwxy"}
 	if len(chunks) != len(want) {
-		t.Fatalf("len = %d, want %d: %v", len(chunks), len(want), chunks)
+		t.Fatalf("切片数 = %d，want %d：%v", len(chunks), len(want), chunks)
 	}
 	for i := range want {
 		if chunks[i] != want[i] {
-			t.Fatalf("切片[%d] = %q, want %q", i, chunks[i], want[i])
+			t.Fatalf("切片[%d] = %q，want %q", i, chunks[i], want[i])
 		}
 	}
 	if chunks := chunkText(strings.Repeat("x", 10), 4, 99); len(chunks) < 3 {
-		t.Fatalf("overlap ≥ chunkSize 应收敛: %v", chunks)
+		t.Fatalf("overlap ≥ chunkSize 应收敛：%v", chunks)
 	}
 
-	// 环节2：查询词抽取。CJK 切 2-gram；拉丁词去重去标点。
-	terms := strings.Join(extractQueryTerms("主角的名字与命运"), ",")
-	if !strings.Contains(terms, "主角") || !strings.Contains(terms, "名字") {
-		t.Fatalf("CJK 应切为 2-gram: %v", terms)
+	// 环节2：查询词抽取。CJK 切 2-gram，拉丁词去重去标点。
+	if terms := strings.Join(extractQueryTerms("主角的名字与命运"), ","); !strings.Contains(terms, "主角") || !strings.Contains(terms, "名字") {
+		t.Fatalf("CJK 应切为 2-gram：%v", terms)
 	}
-	latin := extractQueryTerms("Hello, world! hello")
-	if len(latin) != 2 || latin[0] != "hello" || latin[1] != "world" {
-		t.Fatalf("拉丁词应去重去标点: %v", latin)
+	if latin := extractQueryTerms("Hello, world! hello"); len(latin) != 2 || latin[0] != "hello" || latin[1] != "world" {
+		t.Fatalf("拉丁词应去重去标点：%v", latin)
 	}
 
-	// 环节3：双通道 RRF 融合。跨通道命中累加得分并标 hybrid，TopK 截断。
+	// 环节3：RRF 双通道融合。跨通道命中累加得分并标 hybrid，单通道按 1/(60+rank) 降序，TopK 截断。
 	results := fuseSearchResults(
 		[]domain.KnowledgeChunkVO{searchHit("T1"), searchHit("T2")},
-		[]domain.KnowledgeChunkVO{searchHit("T2"), searchHit("T3")},
-		2,
+		[]domain.KnowledgeChunkVO{searchHit("T2"), searchHit("T3")}, 2,
 	)
-	wantScore := 1.0/62.0 + 1.0/61.0
-	if len(results) != 2 || results[0].ChunkULID != "T2" ||
-		math.Abs(results[0].ScoreValue-wantScore) > 1e-12 || results[0].SourceMode != domain.SearchModeHybrid {
-		t.Fatalf("跨通道命中应排首位且标 hybrid: %+v", results[0])
+	if wantScore := 1.0/62.0 + 1.0/61.0; len(results) != 2 || results[0].ChunkULID != "T2" ||
+		math.Abs(results[0].ScoreValue-wantScore) > 1e-12 || results[0].SourceMode != domain.SearchModeHybrid ||
+		results[1].ChunkULID != "T1" || results[1].SourceMode != "term" {
+		t.Fatalf("跨通道融合错误：%+v", results)
 	}
-	if results[1].ChunkULID != "T1" || results[1].SourceMode != "term" {
-		t.Fatalf("results[1] = %+v, want T1/term", results[1])
+	if results = fuseSearchResults([]domain.KnowledgeChunkVO{searchHit("T1"), searchHit("T2"), searchHit("T3")}, nil, 2); len(results) != 2 ||
+		results[0].ChunkULID != "T1" || results[1].ChunkULID != "T2" {
+		t.Fatalf("单通道排序错误：%+v", results)
 	}
 
-	// 环节4：单通道按 1/(60+rank) 降序并截断 TopK。
-	results = fuseSearchResults(
-		[]domain.KnowledgeChunkVO{searchHit("T1"), searchHit("T2"), searchHit("T3")},
-		nil, 2,
-	)
-	if len(results) != 2 || results[0].ChunkULID != "T1" || results[1].ChunkULID != "T2" {
-		t.Fatalf("单通道应按 1/(60+rank) 降序: %+v", results)
-	}
-
-	// 环节5：重排解析。合法结果重排并补齐尾部；重复、越界、非 JSON、代码围栏一律失败降级。
+	// 环节4：重排解析。合法结果重排并补齐尾部；重复、越界、非 JSON、代码围栏一律失败降级。
 	allowed := []string{"C1", "C2", "C3"}
-	ids, err := ai.ParseRerankIDs(`{"ids":["C2","C1"]}`, allowed)
-	if err != nil || len(ids) != 3 || ids[0] != "C2" || ids[1] != "C1" || ids[2] != "C3" {
-		t.Fatalf("重排应重排并补齐尾部: %v, err=%v", ids, err)
+	if ids, err := ai.ParseRerankIDs(`{"ids":["C2","C1"]}`, allowed); err != nil || len(ids) != 3 || ids[0] != "C2" || ids[2] != "C3" {
+		t.Fatalf("重排应重排并补齐尾部：%v, err=%v", ids, err)
 	}
 	for _, bad := range []string{`{"ids":["C1","C1"]}`, `{"ids":["C9"]}`, "not json", "```json {\"ids\":[]} ```"} {
 		if _, err := ai.ParseRerankIDs(bad, allowed); err == nil {
-			t.Fatalf("非法重排结果应报错: %q", bad)
+			t.Fatalf("非法重排结果应报错：%q", bad)
 		}
 	}
 
-	// 环节6：索引结构迁移。中文 ngram 建表结构变更时要重建并回灌一次；新结构启动不重建。
+	// 环节5：索引结构迁移。旧中文 ngram 结构启动时重建并回灌一次，新结构不重建。
 	var queries []string
 	legacy := true
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -114,15 +101,13 @@ func TestKnowledgeRetrievalChain(t *testing.T) {
 
 	rebuilt, err := ensureManticoreSchema(context.Background(), client, "nw_chunks")
 	if err != nil || !rebuilt {
-		t.Fatalf("legacy 表应重建: rebuilt=%v err=%v", rebuilt, err)
+		t.Fatalf("legacy 表应重建：rebuilt=%v err=%v", rebuilt, err)
 	}
 	if len(queries) != 4 || !strings.HasPrefix(queries[1], "SHOW CREATE TABLE") ||
 		!strings.HasPrefix(queries[2], "DROP TABLE") || !strings.Contains(queries[3], "ngram_len='1'") {
-		t.Fatalf("迁移语句序列错误: %v", queries)
+		t.Fatalf("迁移语句序列错误：%v", queries)
 	}
-	queries = nil
-	rebuilt, err = ensureManticoreSchema(context.Background(), client, "nw_chunks")
-	if err != nil || rebuilt {
-		t.Fatalf("新结构不应重建: rebuilt=%v err=%v", rebuilt, err)
+	if rebuilt, err := ensureManticoreSchema(context.Background(), client, "nw_chunks"); err != nil || rebuilt {
+		t.Fatalf("新结构不应重建：rebuilt=%v err=%v", rebuilt, err)
 	}
 }
