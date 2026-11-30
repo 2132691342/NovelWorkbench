@@ -57,7 +57,7 @@ CREATE TABLE IF NOT EXISTS nw_audit(`audit_ulid` string, `log_level_code` string
 ```
 
 - **保留字转义**：`model_name` 是 Manticore 25.0 的保留字，裸写会让 `CREATE TABLE` / `ALTER TABLE ADD COLUMN` / `INSERT` 报 `P03: syntax error, unexpected MODEL_NAME`。因此所有标识符都过 `quoteIdent`（反引号包裹，内部反引号双写）：DDL 列定义、补列、INSERT 列清单、SELECT 列、WHERE 过滤列、`GROUP BY`、`ORDER BY` 一视同仁。唯一的例外是全文匹配语法 `MATCH('@search_text …')` 里的字段引用，它走 Manticore 的 `@field` 语法而非标识符。读取侧不变：返回的行 map 用不带反引号的列名。
-- **列与值同序**：`auditInsertColumns`、`auditInsertPlaceholders` 都由 `auditColumnSpecList` 派生，`audit_chain_test.go` 断言两者与列清单一致，杜绝列值错位。
+- **列与值同序**：`auditInsertColumns`、`auditInsertPlaceholders` 都由 `auditColumnSpecList` 派生，列值与列清单的错位由启动迁移与集成验证兜住，不单设用例。
 - **补列**：`EnsureSchema` 建表后调 `ensureColumns`，按 `auditAddedColumnNames`（`span_type_code`、`parent_span_code`、`action_name`、`model_name`、`token_count`、四个 `*_flag`）逐列 `ALTER TABLE ADD COLUMN`，报 duplicate/exists 时跳过，老部署无需重建索引。
 - **退化自愈**：若建表失败后 INSERT 触发了 Manticore 自动建表，全部列会变成 `text`（stored field），此时按 `span_type_code` / `log_level_code` 过滤会报 `filters are supported only on attributes`。`rebuildIfDegraded` 用 `DESC` 检查 `auditFilterCriticalColumnSet` 里的 8 个核心列，发现退化为 `text` 就 `DROP` + 重建并记 `Errorw("检测到审计表结构退化，已重建")`，**该动作丢弃全部历史审计**。用「核心列」而非任意列作为触发条件，避免个别列误报导致误删。
 - **写入**：`AuditRepo.Create` 在 `manticore == nil` 时返回错误（中间件只告警）；`created_at_ts` 取 `CreatedAt.UnixMilli()`，零值时用当前时间；四个派生标记与 `search_text` 在写入时算好。

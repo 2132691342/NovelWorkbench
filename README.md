@@ -108,7 +108,7 @@ docker-compose.yml  应用编排 + `infra` profile 本地中间件（对外 1439
 | [doc/security.md](doc/security.md) | 认证、授权、密钥封存、审计、上传限制、信任边界、威胁对策与运维清单 |
 | [doc/deploy.md](doc/deploy.md) | 容器与镜像、nginx 与 SSE、配置与环境变量、启动顺序、Compose / Podman、CI/CD、自愈 |
 | [doc/frontend.md](doc/frontend.md) | 工程结构、设计系统、状态与数据流、路由权限、页面实现、编辑器分工、国际化、构建 |
-| [doc/test.md](doc/test.md) | 测试策略、11 个后端文件 15 条用例、1 个前端文件 3 条用例、切分依据与 CI 门禁 |
+| [doc/test.md](doc/test.md) | 测试策略、6 个后端文件 12 条用例、1 个前端文件 3 条用例、切分依据与 CI 门禁 |
 
 ## 约定
 

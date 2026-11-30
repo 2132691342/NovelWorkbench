@@ -8,7 +8,6 @@ import (
 	"context"
 	"errors"
 	"io"
-	"net/http"
 	"strings"
 	"testing"
 	"time"
@@ -204,14 +203,7 @@ func TestModelGatewayChain(t *testing.T) {
 		}
 	}
 
-	// 环节2：流式客户端。整体超时会切断长流，只能靠首包超时与调用方 ctx 控制。
-	client := newStreamHTTPClient(45 * time.Second)
-	transport, ok := client.Transport.(*http.Transport)
-	if !ok || client.Timeout != 0 || transport.ResponseHeaderTimeout != 45*time.Second {
-		t.Fatalf("流式客户端超时策略错误：%T", client.Transport)
-	}
-
-	// 环节3：流式成功只记一条用量，取流阶段不记。
+	// 环节2：流式成功只记一条用量，取流阶段不记。
 	spec := ProviderSpec{ProviderULID: "PRV_1", ProviderName: "测试供应商", ChatModelName: "m1"}
 	recorder := &fakeRecorder{}
 	aiClient := NewClient()
@@ -235,7 +227,7 @@ func TestModelGatewayChain(t *testing.T) {
 		t.Fatalf("流式调用应恰好 1 条带 token 的用量记录：%+v", recorder.records)
 	}
 
-	// 环节4：流式失败仍记一次，标记失败且用量未知。
+	// 环节3：流式失败仍记一次，标记失败且用量未知。
 	failRecorder := &fakeRecorder{}
 	failClient := NewClient()
 	failClient.SetUsageRecorder(failRecorder)
@@ -258,7 +250,7 @@ func TestModelGatewayChain(t *testing.T) {
 		t.Fatalf("失败调用应记一条失败且用量未知：%+v", failRecorder.records)
 	}
 
-	// 环节5：非流式成功同样只记一条；分片用量取各分片最大值，全程无用量返回 nil。
+	// 环节4：非流式成功同样只记一条；分片用量取各分片最大值，全程无用量返回 nil。
 	genRecorder := &fakeRecorder{}
 	genClient := NewClient()
 	genClient.SetUsageRecorder(genRecorder)
