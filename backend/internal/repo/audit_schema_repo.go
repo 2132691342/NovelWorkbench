@@ -217,10 +217,9 @@ var auditFilterCriticalColumnSet = map[string]bool{
 	"ai_span_flag":    true,
 }
 
-// rebuildIfDegraded 检测并修复退化表：EnsureSchema 失败后 INSERT 会触发 Manticore 自动建表，
-// 把所有列建成 text（stored field），此时按 span_type_code / log_level_code 过滤会报
-// "filters are supported only on attributes"，span 与级别筛选全部失效。
-// 字段→attribute 的转换 Manticore 不支持，DROP + 重建是唯一修复手段，因此这里自动重建并明确告警。
+// rebuildIfDegraded 检测并修复退化表：EnsureSchema 失败后 INSERT 会触发自动建表把所有列建成 text，
+// 此时按 span_type_code / log_level_code 过滤报 "filters are supported only on attributes"。
+// 字段→attribute 转换 Manticore 不支持，DROP + 重建是唯一修复手段，故这里自动重建并告警。
 func (r *AuditRepo) rebuildIfDegraded(ctx context.Context) error {
 	degraded, err := r.degradedColumns(ctx)
 	if err != nil {

@@ -67,21 +67,21 @@
           </div>
         </template>
       </ElTableColumn>
-      <ElTableColumn label="供应商" width="150" show-overflow-tooltip>
+      <ElTableColumn label="供应商" width="130" show-overflow-tooltip>
         <template #default="{ row }">
           <span>{{ row.provider_name }}</span>
           <ElTag v-if="!row.provider_enabled" size="small" type="info" effect="plain">已停用</ElTag>
         </template>
       </ElTableColumn>
-      <ElTableColumn label="max_tokens" width="110">
-        <template #default="{ row }">{{ row.max_tokens || '—' }}</template>
-      </ElTableColumn>
-      <ElTableColumn label="上下文窗口" width="120">
+      <ElTableColumn label="窗口 / 上限" width="130">
         <template #default="{ row }">
-          {{ row.context_window_count ? row.context_window_count.toLocaleString() : '—' }}
+          <div class="cell-main">
+            <span>{{ row.context_window_count ? row.context_window_count.toLocaleString() : '—' }}</span>
+            <span class="cell-main__sub">max {{ row.max_tokens || '—' }}</span>
+          </div>
         </template>
       </ElTableColumn>
-      <ElTableColumn label="授权" min-width="200">
+      <ElTableColumn label="授权" min-width="160">
         <template #default="{ row }">
           <div class="cell-tags">
             <ElTag
@@ -126,7 +126,7 @@
           </div>
         </template>
       </ElTableColumn>
-      <ElTableColumn label="操作" width="270" fixed="right">
+      <ElTableColumn label="操作" width="310" fixed="right">
         <template #default="{ row }">
           <ElButton size="small" text :loading="testingUlid === row.model_ulid" @click="emit('test', row as NWModelCatalogVo)">
             测试

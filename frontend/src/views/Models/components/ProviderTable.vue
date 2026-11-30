@@ -51,7 +51,7 @@
     </template>
 
     <ElTable :data="providers" v-loading="loading" size="small">
-      <ElTableColumn label="名称" min-width="140">
+      <ElTableColumn label="名称" min-width="130">
         <template #default="{ row }">
           <div class="cell-main">
             <span class="cell-main__title">{{ row.provider_name }}</span>
@@ -59,30 +59,30 @@
           </div>
         </template>
       </ElTableColumn>
-      <ElTableColumn label="协议" width="110">
+      <ElTableColumn label="协议 / 模型" width="120">
         <template #default="{ row }">
-          <ElTag
-            size="small"
-            effect="plain"
-            :type="row.protocol_code === 'openai' ? 'success' : 'warning'"
-          >
-            {{ row.protocol_code }}
-          </ElTag>
+          <div class="cell-main">
+            <ElTag
+              size="small"
+              effect="plain"
+              :type="row.protocol_code === 'openai' ? 'success' : 'warning'"
+            >
+              {{ row.protocol_code }}
+            </ElTag>
+            <span class="cell-main__sub">启用 {{ row.enabled_model_count }}/{{ row.model_count }}</span>
+          </div>
         </template>
       </ElTableColumn>
-      <ElTableColumn label="网关地址" min-width="200" show-overflow-tooltip>
+      <ElTableColumn label="网关地址" min-width="170" show-overflow-tooltip>
         <template #default="{ row }">{{ row.base_url }}</template>
       </ElTableColumn>
-      <ElTableColumn label="密钥" width="130">
+      <ElTableColumn label="密钥" width="110">
         <template #default="{ row }">
           <span v-if="row.api_key_configured" class="cell-code">{{ row.api_key_masked }}</span>
           <span v-else class="nw-hint">未配置</span>
         </template>
       </ElTableColumn>
-      <ElTableColumn label="模型" width="90">
-        <template #default="{ row }">{{ row.enabled_model_count }}/{{ row.model_count }}</template>
-      </ElTableColumn>
-      <ElTableColumn label="最近测试" width="180">
+      <ElTableColumn label="最近测试" width="150">
         <template #default="{ row }">
           <div class="cell-main">
             <ElTag size="small" effect="plain" :type="testStatusType(row.last_test_status_code)">
@@ -106,7 +106,7 @@
           />
         </template>
       </ElTableColumn>
-      <ElTableColumn label="操作" width="250" fixed="right">
+      <ElTableColumn label="操作" width="290" fixed="right">
         <template #default="{ row }">
           <ElButton size="small" text :loading="testingUlid === row.provider_ulid" @click="emit('test', row as NWModelProviderVo)">
             测试

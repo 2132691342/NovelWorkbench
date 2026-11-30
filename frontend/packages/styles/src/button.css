@@ -72,7 +72,13 @@
   padding: 0 6px;
 }
 
-/* 表格行内操作：紧凑、无描边，靠悬停填底色区分 */
+/* 表格行内操作：紧凑、无描边，靠悬停填底色区分。
+   行内常有四到五个动作，默认 0 12px 的内边距会把操作列撑到换行，这里压到 0 7px。 */
+.el-table .el-button.is-text,
+.el-table .el-button.is-link {
+  padding: 0 7px;
+}
+
 .el-button.is-link {
   color: var(--el-color-primary);
 }
@@ -127,6 +133,62 @@
   opacity: 0.45;
   cursor: not-allowed;
   box-shadow: none;
+}
+
+/* Element Plus 的 .is-plain 变体自带浅色填充底（权重 .el-button--danger.is-plain），
+   会压掉上面的透明底，禁用态更是浅底浅字几乎不可读。这里按同权重补回镂空形态：
+   保持透明底 + 描边 + 语义色，只靠 opacity 表达禁用。 */
+.el-button.is-plain,
+.el-button.is-plain:hover,
+.el-button.is-plain:focus,
+.el-button--primary.is-plain,
+.el-button--danger.is-plain,
+.el-button--success.is-plain,
+.el-button--warning.is-plain,
+.el-button--info.is-plain {
+  background-color: transparent;
+  color: var(--nw-btn-text);
+  border-color: var(--nw-btn-border);
+}
+
+.el-button--primary.is-plain {
+  --nw-btn-text: var(--el-color-primary);
+  --nw-btn-border: var(--el-color-primary);
+}
+
+.el-button--danger.is-plain {
+  --nw-btn-text: var(--nw-danger);
+  --nw-btn-border: var(--nw-danger);
+}
+
+.el-button--success.is-plain {
+  --nw-btn-text: var(--nw-success);
+  --nw-btn-border: var(--nw-success);
+}
+
+.el-button--warning.is-plain {
+  --nw-btn-text: var(--nw-warning);
+  --nw-btn-border: var(--nw-warning);
+}
+
+.el-button--info.is-plain {
+  --nw-btn-text: var(--el-text-color-secondary);
+  --nw-btn-border: var(--nw-border);
+}
+
+/* 禁用态：EP 的 .is-plain.is-disabled 权重更高，必须同权重覆盖回镂空底 */
+.el-button.is-plain.is-disabled,
+.el-button.is-plain.is-disabled:hover,
+.el-button.is-plain.is-disabled:focus,
+.el-button.is-plain.is-disabled:active,
+.el-button--primary.is-plain.is-disabled,
+.el-button--danger.is-plain.is-disabled,
+.el-button--success.is-plain.is-disabled,
+.el-button--warning.is-plain.is-disabled,
+.el-button--info.is-plain.is-disabled {
+  background-color: transparent;
+  color: var(--nw-btn-text);
+  border-color: var(--nw-btn-border);
 }
 
 /* ===== LOADING 加载：转圈 + 微光扫过 ===== */

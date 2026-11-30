@@ -15,16 +15,33 @@
 
 | 编码 | 名称 | 流程 | 分类 | 排序 | 正文 rune 数 | 主要引用方 |
 | --- | --- | --- | --- | --- | --- | --- |
-| `outline` | 搭大纲 | `plan` | `outline` | 10 | 527 | 提示词库、`/` 菜单 |
-| `chapter_plan` | 拆章纲 | `plan` | `outline` | 20 | 536 | 提示词库、`/` 菜单 |
-| `chapter` | 写整章 | `draft` | `write` | 30 | 390 | `chapter_draft` 起草步骤 |
-| `continue` | 续写正文 | `draft` | `write` | 40 | 377 | 写作台「AI 续写」 |
-| `polish` | 润色文字 | `revise` | `revise` | 50 | 457 | 写作台「AI 润色」、`chapter_polish` 起草与修订步骤 |
-| `deai` | 去 AI 味 | `revise` | `revise` | 60 | 408 | 体检面板「让 AI 修」、`chapter_deai` 起草步骤 |
-| `review` | 章节复审 | `check` | `review` | 70 | 700 | `chapter_draft` 复审步骤 |
-| `summary` | 章节摘要 | `check` | `other` | 80 | 429 | 写作台「AI 梗概」、`chapter_draft` 摘要步骤 |
+| `outline` | 搭大纲 | `plan` | `outline` | 10 | 1400 | 提示词库、`/` 菜单 |
+| `chapter_plan` | 拆章纲 | `plan` | `outline` | 20 | 865 | 提示词库、`/` 菜单 |
+| `chapter` | 写整章 | `draft` | `write` | 30 | 1082 | `chapter_draft` 起草步骤 |
+| `continue` | 续写正文 | `draft` | `write` | 40 | 648 | 写作台「AI 续写」 |
+| `polish` | 润色文字 | `revise` | `revise` | 50 | 811 | 写作台「AI 润色」、`chapter_polish` 起草与修订步骤 |
+| `deai` | 去 AI 味 | `revise` | `revise` | 60 | 1258 | 体检面板「让 AI 修」、`chapter_deai` 起草步骤 |
+| `review` | 章节复审 | `check` | `review` | 70 | 1136 | `chapter_draft` 复审步骤 |
+| `summary` | 章节摘要 | `check` | `other` | 80 | 482 | 写作台「AI 梗概」、`chapter_draft` 摘要步骤 |
 
 正文 rune 数按 `PromptText` 字面量逐字符统计（含段落标题与换行）；代码里没有硬编码长度上限，`TestBuiltinAssetChain` 只断言每份含 `【输入】` 与 `【输出格式】`、占位符合法。
+
+### 1.1 蒸馏来源
+
+每条提示词都是从方法论技能蒸馏来的「完整大提示词」，不是一句话指令。蒸馏口径：保留判据、模板骨架、纪律与反模式，删掉只有交互式技能才需要的部分（目录约定、脚本调用、文件落盘、多轮确认、参考文件按需加载）。
+
+| 编码 | 蒸馏来源 | 保留了什么 | 去掉了什么 |
+| --- | --- | --- | --- |
+| `outline` | `novel-outline`、`serial-novel-architect` | 六层结构（卖点/世界观/主线/人物/分卷/章纲）、每层判据、四格卖点模板、规则卡三列、升级路径四选一、卷末翻牌四选一 | 七步交互流程、双份交付文件、目录与脚本 |
+| `chapter_plan` | `novel-outline` 第 6/7 步、`webnovel-write` | 章纲七列、钩子轮换、黄金三章、钩子=问题+选择、环境信号不算钩子 | 章纲文件落盘、追踪表维护 |
+| `chapter` | `webnovel-write`、`novel-polish` | 单章结构三段、两次转折带代价、对话占比区间、爽点密度、前一百字进冲突、新名词上限 | 体检脚本调用、四行交付格式、项目脚手架 |
+| `continue` | `novel-polish`、`webnovel-write` | 断点识别四类、文风衔接、承接物件与伤势、段内必须有新阻碍 | 追踪表读取、续写线分流 |
+| `polish` | `novel-polish`、`fiction-polish-distill` | 三档强度、收敛闸（两轮无改动即停、全文三轮）、被动语态找执行者、体裁纪律 | bible 文件读取、C1–C10 校验分工说明 |
+| `deai` | `deai-rewriter`、`novel-deai-rewriter` | 十一类特征、五类高频套路、保护项（真实数据与专业术语）、删后字数不涨 | 强度分档交互、参考文件按需加载、自检清单输出 |
+| `review` | `final-review`、`webnovel-review` | 五维评分、毒点一票否决七条、证据引用、覆盖声明、最多八条 | 隔离声明流程、台账审计、报告文件落盘 |
+| `summary` | `webnovel-write`、`novel-writing-assistant` | 四段事实摘要、只写明写信息、人物状态具体化、专名照抄 | 追踪表结构、C 系列信号编码 |
+
+取舍：源技能面向交互式会话，靠多轮确认与外部文件维持状态；工作台里一次调用就要出结果，因此状态必须来自上下文与提示词正文，交互步骤一律删除。代价是提示词变长（单次输入成本上升约 300–1000 token），换来的是单轮产出质量不依赖作者记得补哪句话。
 
 ## 2. 通用规则放在内置人格
 

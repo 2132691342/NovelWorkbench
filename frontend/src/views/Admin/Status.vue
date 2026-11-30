@@ -250,6 +250,16 @@
       gap: 12px;
       align-items: center;
       justify-content: space-between;
+
+      /* 卡片窄时「延迟 x ms · 检查于 时间」比卡片宽，靠省略号收尾而不是顶出卡片被裁切 */
+      .nw-hint {
+        flex: 1 1 auto;
+        min-width: 0;
+        overflow: hidden;
+        text-align: right;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
     }
 
     &__code {

@@ -293,6 +293,21 @@
 
 `components/Echart/index.vue` 统一封装：`init` 时按 `appStore.isDark` 选主题（`echarts.init(el, 'dark')`），`watch(option)` 用 `setOption({ backgroundColor: 'transparent', ...option }, { notMerge: true })` 全量替换，`watch(isDark)` 重新 `init`；`ResizeObserver` 自适应，`onActivated` 调 `resize()`（keep-alive 复用时容器尺寸可能已变），`onBeforeUnmount` 断开观察器并 `dispose`。
 
+### 6.1 未引入的库与理由
+
+需求清单里的部分库在实现后没有引入，逐项记录取舍，避免后来者重复评估：
+
+| 库 | 状态 | 理由 |
+| --- | --- | --- |
+| BPMN-JS 16.4 | 未引入 | 工作流模板由后端代码定义（`workflowTemplateSeedList`），步骤类型只有七种固定语义，执行器按 `step_type_code` 分支。BPMN 解决的是「用户自定义任意流程图」，本项目不支持用户画流程，引入后既要写 XML 导入导出，又要保证画出来的图能被执行器执行，反而制造第二套真相源。流程可视化用 `WorkflowStepTimeline.vue` 的步骤时间线，够表达「跑到第几步、每步耗时与输出」 |
+| WangEditor 5.1 | 未引入 | 正文编辑用 CodeMirror 6（Markdown 纯文本），笔记用原生 `textarea` + `marked` 双栏。理由是 AI 产出是纯文本、章节要能整体替换与字数统计、正文需要 diff 友好；富文本的 HTML 结构会把「AI 写正文」变成「AI 写 HTML」，与「只交纯正文」的提示词契约冲突 |
+| Mavon-Editor | 未引入 | 同上；预览用 `marked` 渲染，省掉一套编辑器实例与工具栏，笔记页双栏预览已覆盖需求 |
+| XLSX | 未引入 | 没有导入导出表格的业务场景。发布导出走纯文本（`publish/export`），用量分析走 ECharts 与表格组件，均为只读展示 |
+| Qiankun 2.10 | 未引入 | 单体前端 + pnpm workspace 四个内部包已满足模块边界；微前端解决的是「多个团队各自发版、运行时拼装」，本项目一个应用、页面由后端菜单动态注册，引入后只增加通信与样式隔离成本 |
+| `@vueuse/core` 之外的动画库 | 未引入 | 过渡动画全部用 CSS（`transition` + `@keyframes`），按钮五态、页面入场、抽屉与弹窗走 Element Plus 自带过渡。没有引入 `gsap`/`motion` 一类运行时动画库，避免首屏体积与「动画库版本升级导致交互抖动」 |
+
+判断口径：引入一个库的唯一理由是「它解决的问题真实存在，且自研成本高于集成成本」。上面六项都不满足，因此不引入；如果后续出现「用户要自己画工作流」「要导入 Excel 素材」这类真实需求，再按此表逐项复核。
+
 ## 7. 国际化
 
 `src/locales/zh-CN.ts` 导出五组界面壳文案（`common` 33 项、`error`、`layout`、`login`、`router` 23 项）。业务文案（菜单名、提示词名与正文、通知正文）来自数据库，不进语言包——改文案不需要发版。
