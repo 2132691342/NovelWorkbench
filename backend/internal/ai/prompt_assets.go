@@ -32,12 +32,17 @@ type BuiltinDomain struct {
 	CommandList []BuiltinCommandPrompt // 流程的两份任务提示词
 }
 
-// builtinDomainList 内置流程清单，按创作作业顺序排列：开书规划 → 写正文 → 修问题 → 质检。
+// builtinDomainList 内置流程清单，按创作作业顺序排列：
+// 选题立项 → 开书规划 → 角色设定 → 写正文 → 修问题 → 质检 → 拆书萃取 → 改编转化。
 var builtinDomainList = []BuiltinDomain{
+	domainMarket,
 	domainPlan,
+	domainCharacter,
 	domainDraft,
 	domainRevise,
 	domainCheck,
+	domainDeconstruct,
+	domainAdapt,
 }
 
 // BuiltinDomains 返回内置流程定义（只读副本，任务列表逐项复制）。

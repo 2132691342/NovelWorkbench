@@ -188,7 +188,7 @@ SSE 协议由 `api/chat_api.go` 的 `sseChatWriter` 实现：`data: {json}\n\n`�
 
 **职责**
 
-可编辑的提示词资产：`command` 类由 `/编码` 单次触发（内置 8 条），`system` 类作为整段会话的身份提示词（仅自建）。二者都以系统级消息注入。
+可编辑的提示词资产：`command` 类由 `/编码` 单次触发（内置 16 条），`system` 类作为整段会话的身份提示词（仅自建）。二者都以系统级消息注入。
 
 **数据与接口**
 
@@ -198,7 +198,7 @@ SSE 协议由 `api/chat_api.go` 的 `sseChatWriter` 实现：`data: {json}\n\n`�
 
 **实现要点**
 
-`service/prompt_service.go`：`SeedDefaults` 先 `dropRetiredBuiltins`（编码不在当前清单或种类不是 `command` 的内置行删除），再按 `ai.BuiltinDomains()` 的 4 个流程 × 2 条播种：`plan`（`outline`、`chapter_plan`）、`draft`（`chapter`、`continue`）、`revise`（`polish`、`deai`）、`check`（`review`、`summary`）。`seedOne` 以 `ai.PromptAssetHash` 指纹判断：缺失插入，指纹变化且 `customized_flag=false` 覆盖正文，作者改过则保留。
+`service/prompt_service.go`：`SeedDefaults` 先 `dropRetiredBuiltins`（编码不在当前清单或种类不是 `command` 的内置行删除），再按 `ai.BuiltinDomains()` 的 8 个流程 × 2 条播种：`market`（`topic_eval`、`book_package`）、`plan`（`outline`、`chapter_plan`）、`character`（`character_card`、`world_rule`）、`draft`（`chapter`、`continue`）、`revise`（`polish`、`deai`）、`check`（`review`、`summary`）、`deconstruct`（`deconstruct_chapter`、`deconstruct_opening`）、`adapt`（`to_short_drama`、`to_storyboard`）。`seedOne` 以 `ai.PromptAssetHash` 指纹判断：缺失插入，指纹变化且 `customized_flag=false` 覆盖正文，作者改过则保留。
 
 `Save`：作用域缺省 `global`；项目作用域必须带 `project_ulid` 且经 `mustProjectAccess`（只校验项目存在，不校验创建者）；`validatePromptPlaceholders` 要求占位符都在 `ai.BuiltinPlaceholders`（`user_input`/`chapter_content`/`context`/`prompt_code`）内；`command` 编码不得占用写作台保留动作 `help/clear/new/attach/copy/check/focus/snapshot`（`domain.IsReservedActionCode`）；同作用域同项目编码唯一，冲突 `ERR_CONFLICT`；内置行不允许改编码、作用域与种类，保存时用指纹比对回写 `customized_flag`。
 
@@ -206,7 +206,7 @@ SSE 协议由 `api/chat_api.go` 的 `sseChatWriter` 实现：`data: {json}\n\n`�
 
 **取舍**
 
-提示词做成数据而不是代码：作者不发版就能调，代价是占位符一致性与编码唯一性必须在保存期校验。作用域覆盖让「全局默认 + 项目特化」成立，代价是列表必须显式标注被覆盖。项目提示词的访问只看项目存在，同项目协作者都能维护，是刻意的协作放宽。内置资产只保留 8 条任务提示词、身份提示词不内置：作者要固定风格需自建 `system` 行，库内没有身份提示词时兜底 `ai.BaseSystemPrompt`，保证系统消息非空。多步骤编排交给工作流，提示词只描述单次任务。
+提示词做成数据而不是代码：作者不发版就能调，代价是占位符一致性与编码唯一性必须在保存期校验。作用域覆盖让「全局默认 + 项目特化」成立，代价是列表必须显式标注被覆盖。项目提示词的访问只看项目存在，同项目协作者都能维护，是刻意的协作放宽。内置资产只保留 16 条任务提示词、身份提示词不内置：作者要固定风格需自建 `system` 行，库内没有身份提示词时兜底 `ai.BaseSystemPrompt`，保证系统消息非空。多步骤编排交给工作流，提示词只描述单次任务。
 
 ## 9. 工具系统
 

@@ -135,7 +135,7 @@ GORM 默认把 `XxxULID` 推导成 `xxx_ul_id`。`infra.ULIDNamingStrategy.Colum
 | --- | --- | --- | --- | --- |
 | `chat_sessions` | `session_ulid` | `project_ulid`、`user_ulid` | `session_name`（缺省取首条消息前 20 字） | 对话会话 |
 | `chat_messages` | `message_ulid` | `session_ulid` | `role_code`、`content_text text`、`reasoning_text text`（推理模型思考过程）、`prompt_code varchar(32)`、`tool_code_json text`、`ref_doc_json`/`ref_chapter_json`/`ref_summary_json`/`ref_character_json`/`ref_lore_json`/`ref_session_json`（均 `text`，ULID 数组）、`token_used_count bigint` | 消息；引用来源与工具调用结果都落这一行 |
-| `prompts` | `prompt_ulid` | `prompt_code`、`prompt_kind_code`、`scope_code`、`project_ulid`、`domain_code` | `prompt_name`、`scope_code default global`、`domain_code`（内置资产的流程域）、`category_code`、`prompt_text text`（可含 `{{占位符}}`）、`enabled_flag default true`、`builtin_flag default false`、`asset_hash_text varchar(64)`、`customized_flag default false`、`sort_order` | 提示词资产：内置 8 条任务提示词 + 作者自建 |
+| `prompts` | `prompt_ulid` | `prompt_code`、`prompt_kind_code`、`scope_code`、`project_ulid`、`domain_code` | `prompt_name`、`scope_code default global`、`domain_code`（内置资产的流程域）、`category_code`、`prompt_text text`（可含 `{{占位符}}`）、`enabled_flag default true`、`builtin_flag default false`、`asset_hash_text varchar(64)`、`customized_flag default false`、`sort_order` | 提示词资产：内置 16 条任务提示词 + 作者自建 |
 | `tools` | `tool_ulid` | `tool_code`（唯一）、`tool_type_code` | `tool_name`、`description_text varchar(256)`（模型可见）、`param_schema_json text`、`enabled_flag default true`、`builtin_flag default false`、`asset_hash_text`、`customized_flag default false`、`sort_order` | 内置 6 个工具，由模型自行决定调用 |
 
 ### 3.6 模型生态（5 张）
@@ -257,9 +257,9 @@ GORM 默认把 `XxxULID` 推导成 `xxx_ul_id`。`infra.ULIDNamingStrategy.Colum
 | `chat_messages.role_code` | `user` / `assistant` / `system` |
 | SSE 事件类型 | `thinking` / `chunk` / `done` / `error` |
 | `prompts.scope_code` | `global` / `project` |
-| `prompts.prompt_kind_code` | `system`（仅作者自建）/ `command`（内置 8 条） |
+| `prompts.prompt_kind_code` | `system`（仅作者自建）/ `command`（内置 16 条） |
 | `prompts.category_code` | `write` / `revise` / `outline` / `setting` / `review` / `other` |
-| `prompts.domain_code`（内置） | `plan` / `draft` / `revise` / `check` |
+| `prompts.domain_code`（内置） | `market` / `plan` / `character` / `draft` / `revise` / `check` / `deconstruct` / `adapt` |
 | `tools.tool_type_code` | `builtin` |
 | `model_providers.protocol_code` | `openai` / `anthropic` |
 | `model_providers`/`model_catalogs.last_test_status_code` | `untested` / `success` / `failed` |

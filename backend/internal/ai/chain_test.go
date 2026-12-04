@@ -18,10 +18,14 @@ import (
 
 // builtinCommandCodeMap 内置任务编码：流程编码 → 该流程的两条任务编码。
 var builtinCommandCodeMap = map[string][]string{
-	"plan":   {"outline", "chapter_plan"},
-	"draft":  {"chapter", "continue"},
-	"revise": {"polish", "deai"},
-	"check":  {"review", "summary"},
+	"market":      {"topic_eval", "book_package"},
+	"plan":        {"outline", "chapter_plan"},
+	"character":   {"character_card", "world_rule"},
+	"draft":       {"chapter", "continue"},
+	"revise":      {"polish", "deai"},
+	"check":       {"review", "summary"},
+	"deconstruct": {"deconstruct_chapter", "deconstruct_opening"},
+	"adapt":       {"to_short_drama", "to_storyboard"},
 }
 
 // TestBuiltinAssetChain 覆盖出厂资产从定义到可播种、可解析的完整链路。

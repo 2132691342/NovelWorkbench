@@ -214,7 +214,7 @@ flowchart LR
 | 15 | `pkg.NewJWTSigner(cfg.JWT.Secret, cfg.JWTExpireTTL())` | 致命 |
 | 16 | 装配全部 repo / service / `ai.NewClient`；`providerService.SeedDefault`（条件见 5.1） | 播种失败 → 告警「默认模型供应商播种失败，可在页面手工添加」 |
 | 17 | `providerService.MigrateLegacyModels`：把仍带旧列 `chat_model_name` 且无目录行的供应商补成目录行 | 告警，不阻断 |
-| 18 | `toolService.SeedDefaults`（6 个内置工具）、`promptService.SeedDefaults`（8 条内置任务提示词）、`workflowService.SeedDefaults`（3 个内置模板）、`settingService.SeedDefaults`（4 项默认配置）、`menuService.SeedDefaults`（29 条内置菜单/权限）、`roleService.SeedDefaults`（内置角色 + 脏权限修正） | 任一步失败即致命；角色依赖菜单先登记权限码，顺序不可颠倒 |
+| 18 | `toolService.SeedDefaults`（6 个内置工具）、`promptService.SeedDefaults`（16 条内置任务提示词）、`workflowService.SeedDefaults`（3 个内置模板）、`settingService.SeedDefaults`（4 项默认配置）、`menuService.SeedDefaults`（29 条内置菜单/权限）、`roleService.SeedDefaults`（内置角色 + 脏权限修正） | 任一步失败即致命；角色依赖菜单先登记权限码，顺序不可颠倒 |
 | 19 | `userAdminService.BootstrapAdmin("admin", "admin@novelworkbench.local", cfg.App.AdminPassword)`，仅用户表为空时创建 | 致命 |
 | 20 | `auditService.EnsureSchema` 建 Manticore 审计表并做退化自愈；`go auditService.RunRetentionJob`；`go workflowService.RecoverInterrupted` | 建表失败 → 告警，审计写入降级；两个 goroutine 不阻塞启动 |
 | 21 | `go knowledgeWorker.Run(ctx)`：先确保切片表结构（旧结构重建 + 回灌）、再孤儿对账、最后消费队列 | 异常退出 → 告警「知识库索引 worker 异常退出」 |

@@ -108,7 +108,7 @@ CREATE TABLE IF NOT EXISTS nw_audit(`audit_ulid` string, `log_level_code` string
 | 1 | `ModelProviderService.SeedDefault`：播种默认供应商与默认模型 | 配置了 `ai.base_url` 与 `ai.chat_model`，且按名称或 BaseURL 查不到同名/同网关行 | 告警，继续启动 |
 | 2 | `ModelProviderService.MigrateLegacyModels`：把仍带旧列 `chat_model_name` 且无目录行的供应商补成目录行 | 存在旧列且该供应商无目录行 | 告警，继续启动 |
 | 3 | `ToolService.SeedDefaults`：6 个内置工具 | 按 `tool_code` 查缺补插；清单外的旧内置工具删除 | `os.Exit(1)` |
-| 4 | `PromptService.SeedDefaults`：8 条内置任务提示词 | 先删清单外的旧内置行；按 `(global, "", prompt_code)` 查行，不存在插入；`customized_flag` 或指纹一致跳过，否则覆盖正文并写新指纹 | `os.Exit(1)` |
+| 4 | `PromptService.SeedDefaults`：16 条内置任务提示词 | 先删清单外的旧内置行；按 `(global, "", prompt_code)` 查行，不存在插入；`customized_flag` 或指纹一致跳过，否则覆盖正文并写新指纹 | `os.Exit(1)` |
 | 5 | `WorkflowService.SeedDefaults`：3 个内置模板 | 按 `template_code` 查缺补插；步骤 JSON / 名称 / 说明变化时覆盖 | `os.Exit(1)` |
 | 6 | `SettingService.SeedDefaults`：4 个默认配置 | 按 `setting_key` 查缺补插；已存在只同步 `setting_desc` | `os.Exit(1)` |
 | 7 | `MenuService.SeedDefaults`：29 行内置菜单 | 按 `menu_code` 查缺补插，父级编码先解析；已存在则同步内置字段 | `os.Exit(1)` |
@@ -123,7 +123,7 @@ CREATE TABLE IF NOT EXISTS nw_audit(`audit_ulid` string, `log_level_code` string
 | --- | --- |
 | 供应商 | 名称「默认模型网关」，`enabled_flag=true`，`last_test_status_code='untested'`，API Key 以 JWT 密钥派生材料做 AES-256-GCM 封存 |
 | 默认模型 | 取 `ai.chat_model`，`default_flag=true`，`model_label` 回填模型名，播种后授权给全部内置角色 |
-| 内置提示词 | 4 个流程域 × 2 条 = 8 条：`plan`（`outline`、`chapter_plan`）、`draft`（`chapter`、`continue`）、`revise`（`polish`、`deai`）、`check`（`review`、`summary`）；`scope_code='global'`、`prompt_kind_code='command'`、`builtin_flag=true`、`enabled_flag=true`，`asset_hash_text` 为出厂指纹 |
+| 内置提示词 | 8 个流程域 × 2 条 = 16 条：`market`（`topic_eval`、`book_package`）、`plan`（`outline`、`chapter_plan`）、`character`（`character_card`、`world_rule`）、`draft`（`chapter`、`continue`）、`revise`（`polish`、`deai`）、`check`（`review`、`summary`）、`deconstruct`（`deconstruct_chapter`、`deconstruct_opening`）、`adapt`（`to_short_drama`、`to_storyboard`）；`scope_code='global'`、`prompt_kind_code='command'`、`builtin_flag=true`、`enabled_flag=true`，`asset_hash_text` 为出厂指纹 |
 | 内置工具 | `chapter_check`、`deai_scan`、`chapter_digest`、`character_scan`、`foreshadow_scan`、`lore_lookup`；`tool_type_code='builtin'`，带 `param_schema_json` 参数声明 |
 | 内置模板 | `chapter_draft`（7 步）、`chapter_polish`（5 步）、`chapter_deai`（4 步）；步骤定义见 `service/workflow_template.go` |
 | 应用配置 | `rag_top_k=6`、`daily_word_goal=2000`、`audit_retention_days=30`、`audit_purge_hour=3`；键为白名单，值须为整数并落在 `settingRangeMap` 区间（`rag_top_k` 1–20、`daily_word_goal` 100–100000、`audit_retention_days` 1–365、`audit_purge_hour` 0–23） |

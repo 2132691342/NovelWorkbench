@@ -1,45 +1,65 @@
 # 提示词资产
 
-内置任务提示词 = **4 个创作流程 × 2 条 = 8 条**，全部是 `command` 类，不内置身份提示词。注入顺序与占位符规则见 [ai.md](ai.md)；多步编排见 [workflow.md](workflow.md)。
+内置任务提示词 = **8 个创作流程 × 2 条 = 16 条**，全部是 `command` 类，不内置身份提示词。注入顺序与占位符规则见 [ai.md](ai.md)；多步编排见 [workflow.md](workflow.md)。
 
 ## 1. 流程与清单
 
-`builtinDomainList`（`backend/internal/ai/prompt_assets.go`）按创作作业顺序排列四个流程，每个流程在独立文件里定义：
+`builtinDomainList`（`backend/internal/ai/prompt_assets.go`）按创作作业顺序排列八个流程，每个流程在独立文件里定义：
 
 | 流程编码 | 流程名 | 排序 | 文件 |
 | --- | --- | --- | --- |
+| `market` | 选题立项 | 5 | `ai/domain_market.go` |
 | `plan` | 开书规划 | 10 | `ai/domain_plan.go` |
+| `character` | 角色设定 | 15 | `ai/domain_character.go` |
 | `draft` | 写正文 | 20 | `ai/domain_draft.go` |
 | `revise` | 修问题 | 30 | `ai/domain_revise.go` |
 | `check` | 质检 | 40 | `ai/domain_check.go` |
+| `deconstruct` | 拆书萃取 | 50 | `ai/domain_deconstruct.go` |
+| `adapt` | 改编转化 | 60 | `ai/domain_adapt.go` |
 
 | 编码 | 名称 | 流程 | 分类 | 排序 | 正文 rune 数 | 主要引用方 |
 | --- | --- | --- | --- | --- | --- | --- |
+| `topic_eval` | 选题评估 | `market` | `outline` | 5 | 1686 | 提示词库、`/` 菜单 |
+| `book_package` | 书名简介标签 | `market` | `other` | 6 | 1658 | 提示词库、`/` 菜单 |
 | `outline` | 搭大纲 | `plan` | `outline` | 10 | 1400 | 提示词库、`/` 菜单 |
 | `chapter_plan` | 拆章纲 | `plan` | `outline` | 20 | 865 | 提示词库、`/` 菜单 |
+| `character_card` | 角色卡 | `character` | `setting` | 15 | 1502 | 提示词库、`/` 菜单 |
+| `world_rule` | 世界观规则卡 | `character` | `setting` | 16 | 1351 | 提示词库、`/` 菜单 |
 | `chapter` | 写整章 | `draft` | `write` | 30 | 1082 | `chapter_draft` 起草步骤 |
 | `continue` | 续写正文 | `draft` | `write` | 40 | 648 | 写作台「AI 续写」 |
 | `polish` | 润色文字 | `revise` | `revise` | 50 | 811 | 写作台「AI 润色」、`chapter_polish` 起草与修订步骤 |
 | `deai` | 去 AI 味 | `revise` | `revise` | 60 | 1258 | 体检面板「让 AI 修」、`chapter_deai` 起草步骤 |
 | `review` | 章节复审 | `check` | `review` | 70 | 1136 | `chapter_draft` 复审步骤 |
 | `summary` | 章节摘要 | `check` | `other` | 80 | 482 | 写作台「AI 梗概」、`chapter_draft` 摘要步骤 |
+| `deconstruct_chapter` | 章节拆解 | `deconstruct` | `other` | 90 | 1728 | 提示词库、`/` 菜单 |
+| `deconstruct_opening` | 开篇拆解 | `deconstruct` | `other` | 100 | 2002 | 提示词库、`/` 菜单 |
+| `to_short_drama` | 转短剧剧本 | `adapt` | `write` | 110 | 1684 | 提示词库、`/` 菜单 |
+| `to_storyboard` | 转分镜提示词 | `adapt` | `other` | 120 | 2032 | 提示词库、`/` 菜单 |
 
-正文 rune 数按 `PromptText` 字面量逐字符统计（含段落标题与换行）；代码里没有硬编码长度上限，`TestBuiltinAssetChain` 只断言每份含 `【输入】` 与 `【输出格式】`、占位符合法。
+正文 rune 数按 `PromptText` 字面量逐字符统计（含段落标题与换行）；代码里没有硬编码长度上限，`TestBuiltinAssetChain` 只断言每份含 `【输入】` 与 `【输出格式】`、占位符合法、编码与流程归属一致（清单在测试里以 `builtinCommandCodeMap` 独立维护，新增流程必须同步该表，否则编码契约失去守门）。
 
 ### 1.1 蒸馏来源
 
-每条提示词都是从方法论技能蒸馏来的「完整大提示词」，不是一句话指令。蒸馏口径：保留判据、模板骨架、纪律与反模式，删掉只有交互式技能才需要的部分（目录约定、脚本调用、文件落盘、多轮确认、参考文件按需加载）。
+每条提示词都是从方法论技能蒸馏来的「完整大提示词」，不是一句话指令。蒸馏口径：保留判据、模板骨架、纪律与反模式，删掉只有交互式技能才需要的部分（目录约定、脚本调用、文件落盘、多轮确认、参考文件按需加载）。源技能目录：`C:\Users\LIKX\.workbuddy\skills`（38 个技能）。
 
 | 编码 | 蒸馏来源 | 保留了什么 | 去掉了什么 |
 | --- | --- | --- | --- |
+| `topic_eval` | `tomato-viral-novel`、`qimao-viral-novel`、`fanqie-bestseller`、`tomato-palace-master`、`tomato-web-novel-master`、`novel-engine` | 淘汰线一票否决六条、14 维加权评分表（合计 100）、门槛 85/75/60 与封顶规则、势能三跃升点、风险清单、最短提分路径 | 平台后台操作、榜单抓取、脚本与落盘、多轮追问 |
+| `book_package` | 同上 | 书名 13 种公式与四问筛选、10 分制点击力、简介长/短两版与六种结构、标签三层与反同质化、一句话卖点与封面钩子 | 投稿流程、后台类目操作、文件落盘 |
 | `outline` | `novel-outline`、`serial-novel-architect` | 六层结构（卖点/世界观/主线/人物/分卷/章纲）、每层判据、四格卖点模板、规则卡三列、升级路径四选一、卷末翻牌四选一 | 七步交互流程、双份交付文件、目录与脚本 |
 | `chapter_plan` | `novel-outline` 第 6/7 步、`webnovel-write` | 章纲七列、钩子轮换、黄金三章、钩子=问题+选择、环境信号不算钩子 | 章纲文件落盘、追踪表维护 |
+| `character_card` | `my-novel-writer`、`serial-novel-architect`、`novel-engine`（角色卡/声音/成长）、`cn-novel-craft`、`novel-writing-assistant` | 位置四格、动机三层、弧光三节点与三向选择、致命缺陷、说话方式五项（遮名可辨）、标志物与出场方式、关系定位四列与五阶段、专属钩子、已知与未知边界 | 模板文件落盘、目录约定、脚本、多轮确认 |
+| `world_rule` | `my-novel-writer`（worldbuilding）、`novel-engine`（世界观）、`serial-novel-architect`、`cn-novel-craft` | 规则三列（规则/边界/代价）、力量阶梯五列与禁跳级、规则冲突与唯一优先级、掌握程度三分、打破后果可验证、设定纪律 | 设定集文件落盘、参考文件按需加载、多轮确认 |
 | `chapter` | `webnovel-write`、`novel-polish` | 单章结构三段、两次转折带代价、对话占比区间、爽点密度、前一百字进冲突、新名词上限 | 体检脚本调用、四行交付格式、项目脚手架 |
 | `continue` | `novel-polish`、`webnovel-write` | 断点识别四类、文风衔接、承接物件与伤势、段内必须有新阻碍 | 追踪表读取、续写线分流 |
 | `polish` | `novel-polish`、`fiction-polish-distill` | 三档强度、收敛闸（两轮无改动即停、全文三轮）、被动语态找执行者、体裁纪律 | bible 文件读取、C1–C10 校验分工说明 |
 | `deai` | `deai-rewriter`、`novel-deai-rewriter` | 十一类特征、五类高频套路、保护项（真实数据与专业术语）、删后字数不涨 | 强度分档交互、参考文件按需加载、自检清单输出 |
 | `review` | `final-review`、`webnovel-review` | 五维评分、毒点一票否决七条、证据引用、覆盖声明、最多八条 | 隔离声明流程、台账审计、报告文件落盘 |
 | `summary` | `webnovel-write`、`novel-writing-assistant` | 四段事实摘要、只写明写信息、人物状态具体化、专名照抄 | 追踪表结构、C 系列信号编码 |
+| `deconstruct_chapter` | `novel-deconstruction`、`story-short-analyze`、`novel-engine`（钩子/章法/量化闸） | 八维拆解（场景功能、冲突五格、信息投放、钩子七类、爽点十二类与密度、对白功能、情绪曲线、技法 S/A/B/C 分级）、一页配方 | 报告文件落盘、词典加载、脚本调用、多轮确认 |
+| `deconstruct_opening` | `novel-deconstruction`（开篇拆解）、`tomato-palace-master`（开篇工程）、`tomato-web-novel-master`（黄金三章） | 前 300 字句群级功能标签、第一章得失账、前三章承诺—兑现率、弃书风险七查、量化快线、开篇工程手法清单 | 报告落盘、脚本、让作者先补材料 |
+| `to_short_drama` | `novel-to-short-drama`、`novel-to-screenplay` | 信息视觉化五级阶梯、爽点切集与单集七项契约、卡点七型不重样、冷开登记、剧本格式要素、台词口径（字数与可表演性两关） | 平台后台操作、导入导出文件、脚本、多轮确认 |
+| `to_storyboard` | `script-to-storyboard`、`manju-storyboard`、`minimax-h3-prompt` | 换镜判据与碎镜合并、镜头数与时长换算、景别/角度/运镜/焦距/光线词表、对话机位三选一、提示词七段结构与帧率指令 | 视频平台后台操作、参考文件按需加载、多轮确认 |
 
 取舍：源技能面向交互式会话，靠多轮确认与外部文件维持状态；工作台里一次调用就要出结果，因此状态必须来自上下文与提示词正文，交互步骤一律删除。代价是提示词变长（单次输入成本上升约 300–1000 token），换来的是单轮产出质量不依赖作者记得补哪句话。
 

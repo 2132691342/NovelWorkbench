@@ -33,7 +33,7 @@
 | `internal/ai/check/check_chain_test.go` | `TestChapterGateChain` | 守体检结论的因果：空正文直接 `block`、零容忍词计数与分级、缺钩子 `warn`、综合分扣分、干净正文不误判——结论错了会放行污染稿或拦下干净稿 |
 | `internal/service/access_chain_test.go` | `TestAccessControlChain` | 守权限与导航同源：权限码去重保序/空白剔除/非管理员禁用 `*`/未登记报错；内置角色脏权限修复与下线权限剔除；菜单种子组件路径必须在前端存在且编码与路由唯一；可见性过滤与菜单树装配；权限目录去重；用户列表带角色编码走关联查询、未知编码返回空页、不带编码不 JOIN（否则多角色用户重复出行） |
 | `internal/service/ai_chain_test.go` | `TestChatAssemblyChain` | 守一次对话从解析到归档：斜杠命令解析 → 提示词作用域覆盖与停用回退 → 占位符校验 → 上下文块优先级与私人笔记排除 → 装配不丢块 → 消息序列（身份/上下文/提示词为系统级，历史按原生角色）→ `@` 素材来源 → 工具声明与参数解码 → 流式工具调用归并 → 事件契约与 seq → 历史全量注入与单条超长首尾收敛 → 归档逐条编号 |
-| `internal/service/ai_chain_test.go` | `TestPromptAssetChain` | 守提示词播种与身份兜底：现行 8 条一律保留；旧身份提示词即使与任务同名（种类不同）也清理；清单外旧编码同样清理；库内无、查询失败、正文空白三种情况都回退 `BaseSystemPrompt`，且经真实服务入口验证 |
+| `internal/service/ai_chain_test.go` | `TestPromptAssetChain` | 守提示词播种与身份兜底：现行 16 条一律保留；旧身份提示词即使与任务同名（种类不同）也清理；清单外旧编码同样清理；库内无、查询失败、正文空白三种情况都回退 `BaseSystemPrompt`，且经真实服务入口验证 |
 | `internal/service/ai_chain_test.go` | `TestKnowledgeRetrievalChain` | 守检索链路：切片重叠窗口与非法 overlap 收敛 → 查询词抽取（CJK 2-gram、拉丁去重去标点）→ RRF 双通道融合与 TopK → 重排解析 fail-open → 中文 ngram 索引结构迁移（识别旧表、重建、回灌只执行一次，新结构不重建） |
 | `internal/service/workflow_chain_test.go` | `TestWorkflowRunChain` | 守「点一下就能跑」：模板编码唯一、出稿排在入库之前、AI 步骤必须引用提示词、步骤 JSON 往返不丢字段；参数默认值补齐到可跑、越界拒绝、显式关闭审核不被默认值覆盖；活跃运行判定；章节游标越界安全；模板用途决定目标章节范围；就绪度评分口径、数量类补齐建议与文本类不阻塞、提示词缺口点名具体编码 |
 | `internal/service/workflow_chain_test.go` | `TestWorkflowContextChain` | 守上下文与门禁收口：总量收敛（未超原样、等于上限不省略、超出保留首尾并标注且总长不失控）；前情摘要挑选（紧邻本章之前优先、按章序距离排、重做旧章不插队、章序未知按输入顺序）；起草类提示词不得要求输出过程文字；门禁步骤命中就原地更新、缺失才插入，定位条件同时锁类型与状态 |

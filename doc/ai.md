@@ -236,7 +236,7 @@ streamOnce → 无 tool_calls → 落库，done.tool_code_list = 本轮全部编
 | 种类 | `prompt_kind_code` | 是否内置 | 下发位置 |
 | --- | --- | --- | --- |
 | 身份提示词 | `system` | 不内置，作者自建 | 消息序列第 1 条，经 `ComposeSystemPrompt` 与项目文风合并 |
-| 任务提示词 | `command` | 内置 8 条 | 消息序列第 3 条，渲染后独立下发 |
+| 任务提示词 | `command` | 内置 16 条 | 消息序列第 3 条，渲染后独立下发 |
 
 `PromptService.SystemPromptOf` 的解析顺序：请求显式 `system_prompt_code` → 启用的全局默认身份提示词（`GetDefaultSystem`：`scope_code='global' AND prompt_kind_code='system' AND enabled_flag=true`，`ORDER BY sort_order ASC, created_at ASC`）→ `ai.BaseSystemPrompt`。`pickSystemPromptText` 对「查询失败」「正文空白」同样回退内置人格，绝不返回空串。
 

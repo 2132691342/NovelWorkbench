@@ -12,6 +12,7 @@ import (
 	"github.com/2132691342/NovelWorkbench/backend/internal/domain"
 )
 
+// ListTracePage 按链路分页：返回当前页 trace_id（按结束时间倒序）、每条链路的聚合指标与总链路数。
 func (r *AuditRepo) ListTracePage(ctx context.Context, req *domain.AuditTraceListREQ) ([]string, map[string]AuditTraceAgg, int64, error) {
 	if r.manticore == nil {
 		return nil, nil, 0, fmt.Errorf("manticore 未配置")

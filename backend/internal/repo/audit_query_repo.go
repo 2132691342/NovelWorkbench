@@ -14,6 +14,7 @@ import (
 	"github.com/2132691342/NovelWorkbench/backend/internal/domain"
 )
 
+// Create 写入一条审计 span；Manticore 未配置时返回错误，由上层降级为「审计不可用」。
 func (r *AuditRepo) Create(ctx context.Context, do *domain.AuditLogDO) error {
 	if r.manticore == nil {
 		return fmt.Errorf("manticore 未配置，审计写入跳过")
