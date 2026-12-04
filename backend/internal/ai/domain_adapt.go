@@ -1,7 +1,6 @@
 // 本文件定义「改编转化」流程：小说转竖屏短剧剧本、转逐镜分镜提示词两份任务提示词。
 // 两份都只做介质转换：把叙述换成画面，把画面换成镜头与提示词。
-// 蒸馏自 novel-to-short-drama / novel-to-screenplay / script-to-storyboard / manju-storyboard / minimax-h3-prompt：
-// 保留视觉化阶梯、分集卡点、镜头语言词表与提示词构造模板；去掉落盘、脚本调用、多轮确认与平台后台操作。
+// 方法论骨架：视觉化阶梯、分集卡点、镜头语言词表与提示词七段构造模板。
 
 package ai
 

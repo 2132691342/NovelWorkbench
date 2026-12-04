@@ -1,3 +1,4 @@
+<!-- 侧边菜单：由导航树渲染分组与菜单项，单项时折叠为单条目、隐藏时整体收起。 -->
 <script lang="tsx">
   import { computed, defineComponent, unref, type PropType } from 'vue'
   import { ElMenu, ElScrollbar } from 'element-plus'

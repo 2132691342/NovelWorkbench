@@ -1,7 +1,6 @@
 // 本文件定义「选题立项」流程：选题评估与书名简介标签两份任务提示词。
 // 动笔前先算值不值得写，再把门面做出来；本流程不产出正文与大纲。
-// 蒸馏自 tomato-viral-novel / qimao-viral-novel / fanqie-bestseller / tomato-palace-master / tomato-web-novel-master / novel-engine：
-// 命中率维度与权重口径、淘汰线、势能跃升点、书名公式、简介结构、标签规则；去掉平台后台操作、榜单抓取、脚本落盘与多轮追问。
+// 方法论骨架：命中率维度与权重口径、淘汰线、势能跃升点、书名公式、简介结构、标签规则。
 
 package ai
 

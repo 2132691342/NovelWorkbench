@@ -79,7 +79,7 @@ corepack enable && corepack prepare pnpm@10.34.9 --activate && pnpm install && p
 backend/            Go 服务：api → service → repo → domain，ai / infra / pkg 为叶子能力层
   cmd/server        装配启动：配置、迁移与自愈、仓储服务、路由、优雅关闭
   configs/          配置模板（凭据留空，由 NW_* 环境变量注入）
-  internal/         api 28 / service 52 / repo 31 / domain 25 / ai 13 / infra 6 / pkg 13 个源文件
+  internal/         api 28 / service 52 / repo 31 / domain 25 / ai 18 / infra 6 / pkg 13 个源文件
 frontend/           Vue 3 单页应用（pnpm workspace 单仓）
   src/              api、request、router、permission、store、layout、views、composables
   packages/         内部包：@novelworkbench/components、hooks、request、styles
@@ -98,7 +98,7 @@ docker-compose.yml  应用编排 + `infra` profile 本地中间件（对外 1439
 | [doc/modules.md](doc/modules.md) | 创作业务模块：项目卷章、角色设定、大纲连续性、知识库、对话、提示词、工具、模型生态、用量、发布导出 |
 | [doc/platform.md](doc/platform.md) | 平台管理：认证、用户角色权限、菜单导航、审计与登录日志、应用配置、通知、任务中心、模块依赖 |
 | [doc/ai.md](doc/ai.md) | 模型网关、上下文装配与优先级、消息序列、提示词注入、无向量检索、流式协议、用量与安全边界 |
-| [doc/prompts.md](doc/prompts.md) | 8 条提示词资产的结构、编码契约、构造规则、指纹升级，以及与工具 / 工作流的分工 |
+| [doc/prompts.md](doc/prompts.md) | 16 条内置任务提示词的结构、编码契约、构造规则、指纹升级，以及与工具 / 工作流的分工 |
 | [doc/workflow.md](doc/workflow.md) | 自动化工作流：模板与步骤类型、推进与门禁、运行参数、上下文装配、就绪度、失败恢复、接口 |
 | [doc/publish.md](doc/publish.md) | 发布导出与番茄对齐：分类表、标题与正文规整、全本 TXT、发布体检清单、前端入口 |
 | [doc/database.md](doc/database.md) | 数据模型：存储分工、命名约定、表结构与枚举 |

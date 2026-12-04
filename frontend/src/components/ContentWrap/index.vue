@@ -1,3 +1,4 @@
+<!-- 内容卡片容器：统一页面主区块的镂空卡片外观，标题栏可带说明气泡与右侧插槽。 -->
 <script setup lang="ts">
   import { ElCard, ElTooltip } from 'element-plus'
   const prefixCls = 'v-content-wrap'

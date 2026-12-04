@@ -1,3 +1,5 @@
+// 侧边菜单的子路由折叠判定：只有一个可见子项时直接显示该子项，没有子项时显示父项本身。
+
 type OnlyOneChildType = AppRouteRecordRaw & { noShowingChildren?: boolean }
 
 interface HasOneShowingChild {

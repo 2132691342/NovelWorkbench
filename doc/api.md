@@ -179,7 +179,7 @@ flowchart LR
 
 `users.pwd_epoch` 记录密码版本，签发 JWT 时写入 `pwd_epoch` 声明；鉴权每次比对，落后即 401「密码已变更，请重新登录」。本人改密与管理员重置都会 `pwd_epoch + 1`，旧令牌立刻失效。本人改密接口返回新令牌（`UserPasswordChangeDTO`），前端收到后立即替换本地令牌。
 
-三条设置新密码的入口共用 `service/password_rule.go` 的 `validatePasswordStrength`：`/admin/user/create` 的 `password_text`、`/admin/user/reset_password` 的 `new_password_text`、`/auth/password/change` 的 `new_password_text`，规则为「长度 ≥ 8 且同时包含字母与数字」，不满足返回 `ERR_INVALID_PARAM`；改密时新旧密码相同也拒绝。登录比对不经过该校验，历史短密码仍可登录。
+三条设置新密码的入口共用 `service/password_rule.go` 的 `validatePasswordStrength`：`/admin/user/create` 的 `password_text`、`/admin/user/reset_password` 的 `new_password_text`、`/profile/password/change` 的 `new_password_text`，规则为「长度 ≥ 8 且同时包含字母与数字」，不满足返回 `ERR_INVALID_PARAM`；改密时新旧密码相同也拒绝。登录比对不经过该校验，历史短密码仍可登录。
 
 ## 6. 探针
 

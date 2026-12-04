@@ -1,3 +1,4 @@
+<!-- 数字滚动展示：把目标值按帧递增到终点，用于统计卡上的指标动画。 -->
 <script setup lang="ts">
   import { computed, onBeforeUnmount, onMounted, reactive, toRef, watch } from 'vue'
   const prefixCls = 'v-count-to'

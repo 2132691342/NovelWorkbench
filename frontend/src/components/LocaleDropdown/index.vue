@@ -1,3 +1,4 @@
+<!-- 语言下拉：复用内部包的展示组件，写入语言 store 并持久化到本地存储。 -->
 <script setup lang="ts">
   import { LocaleDropdown as BaseLocaleDropdown } from '@novelworkbench/components'
   import { useLocaleStore } from '@/store/modules/locale'

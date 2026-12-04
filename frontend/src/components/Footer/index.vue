@@ -1,3 +1,4 @@
+<!-- 页脚：展示站点标题与版权信息。 -->
 <script setup lang="ts">
   import { appConfig } from '@/config/app'
 

@@ -10,7 +10,7 @@
 | --- | --- |
 | `src/main.ts` | 入口，装配顺序固定：`setupStore` → `setupPermission` → `setupI18n` → `setupGlobCom` → `app.use(ElementPlus)` → `setupRouter` → `app.mount('#app')` |
 | `src/App.vue` | 根组件：`ConfigGlobal` 包裹 `RouterView`；`useMediaQuery('(max-width: 767px)')` 同步 `appStore.mobile`，窄屏自动置 `collapse=true` |
-| `src/api/` | 20 个业务模块（含 `login/` 目录）+ `http.ts`（`get`/`post` 薄封装）与 `contracts.ts`（后端 VO 类型） |
+| `src/api/` | 21 个顶层文件（19 个业务模块 + `http.ts`（`get`/`post` 薄封装）与 `contracts.ts`（后端 VO 类型））+ `login/` 目录（2 个文件） |
 | `src/request/index.ts` | 请求实例：令牌注入、包络解包、401 会话过期、幂等键、在途合并 |
 | `src/permission.ts` | 唯一全局守卫：登录态、动态路由注册、项目作用域补全、页面权限码 |
 | `src/router/index.ts` | 常量路由：`/login`、`/`（`Layout` + `redirect` 子路由）、`/404`、`/:pathMatch(.*)*`（`Fallback`） |

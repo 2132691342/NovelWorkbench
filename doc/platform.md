@@ -159,7 +159,7 @@
 | `/api/v1/admin/audit/purge` | POST | 同上 |
 | `/api/v1/admin/login_log/list` | POST | `system:loginlog:read` |
 
-`auditColumnSpecList` 定义 29 列，是建表、补列、INSERT、SELECT 的唯一事实源：attribute 列（`log_level_code`、`span_type_code`、`trace_id`、`action_code`、`created_at_ts` 等）用于过滤与排序，`resp_message`、`user_agent_text`、`request_body`、`resp_body`、`search_text` 建为 `text`；`created_at_ts` 用毫秒时间戳（Manticore 没有日期类型）。
+`auditColumnSpecList` 定义 30 列，是建表、补列、INSERT、SELECT 的唯一事实源：attribute 列（`log_level_code`、`span_type_code`、`trace_id`、`action_code`、`created_at_ts` 等）用于过滤与排序，`resp_message`、`user_agent_text`、`request_body`、`resp_body`、`search_text` 建为 `text`；`created_at_ts` 用毫秒时间戳（Manticore 没有日期类型）。
 
 | span 类型 | 写入者 | 动作码 |
 | --- | --- | --- |

@@ -28,7 +28,7 @@ AI 能力按「单轮可控生成 + 服务端确定性校验」设计：用户�
 | `ai.ProviderSpec` | 同上 | 单次调用所需的供应商快照；`APIKey` 明文只存在于内存 |
 | `ai.UsageRecorder` / `ai.UsageRecord` | `backend/internal/ai/usage.go` | 用量上报接口，由 `service.ModelUsageService` 实现 |
 | `ai.AssembleContext` / `ai.CondenseBlock` / `ai.RenderPrompt` / `ai.ComposeSystemPrompt` | `backend/internal/ai/prompt.go` | 上下文装配、单块收敛、模板渲染、系统消息组合 |
-| `ai.BuiltinDomains` / `ai.BuiltinCommandCodeSet` / `ai.BuiltinCommandHashOf` | `backend/internal/ai/prompt_assets.go` + `domain_<流程>.go` | 8 份内置任务提示词、下线集合与出厂指纹 |
+| `ai.BuiltinDomains` / `ai.BuiltinCommandCodeSet` / `ai.BuiltinCommandHashOf` | `backend/internal/ai/prompt_assets.go` + `domain_<流程>.go` | 16 条内置任务提示词、下线集合与出厂指纹 |
 | `ai.BaseSystemPrompt` | `backend/internal/ai/prompt_base.go` | 无身份提示词时的内置作者人格（704 字） |
 | `ai.ToolSpec` / `ai.ToolInfos` / `ai.DecodeToolArguments` | `backend/internal/ai/toolcall.go` | 工具声明构造与参数解码 |
 

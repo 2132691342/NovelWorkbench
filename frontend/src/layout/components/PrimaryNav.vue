@@ -1,3 +1,4 @@
+<!-- 主导航：按路由表渲染一级入口，供窄屏与折叠态使用。 -->
 <script setup lang="ts">
   import { useI18n } from 'vue-i18n'
 

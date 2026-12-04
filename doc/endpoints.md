@@ -204,7 +204,7 @@
 | POST | `/admin/audit/trace/list` | `system:audit:read` | 审计链路视图（一行一次入口请求）：根动作、span 数、AI 调用数、token、耗时、最慢 span |
 | POST | `/admin/audit/stats` | `system:audit:read` | 与链路列表同条件的区间概览：链路数/span 数/error 与 warn 链路数/AI 调用/token/平均耗时/慢链路数 |
 | GET | `/admin/audit/detail/:AuditULID` | `system:audit:read` | 单条审计详情，含 `request_body` 与 `resp_body` |
-| GET | `/admin/audit/trace/:TraceID` | `system:audit:read` | 按链路 ID 拉完整时间线（`created_at_ts` 升序，单次上限 200 个 span） |
+| GET | `/admin/audit/trace/:TraceID` | `system:audit:read` | 按链路 ID 拉完整时间线（`created_at_ts` 升序，单次上限 600 个 span） |
 | GET | `/admin/audit/action_options` | `system:audit:read` | 动作码下拉选项，带每项条数与中文名 |
 | GET | `/admin/audit/retention` | `system:audit:read` | 留存策略现状：天数、清理整点、两类总条数、上次/下次清理时间 |
 | POST | `/admin/audit/purge` | `system:audit:read` | 立即执行一次留存清理（审计 + 登录日志），返回删除条数，动作本身落 `system/audit.purge` |

@@ -46,7 +46,7 @@ backend/
     ├── service/    52 个文件：业务规则、事务边界、上下文装配
     ├── repo/       31 个文件：SQL 与中间件访问唯一出口（含 tx.go）
     ├── domain/     25 个文件：DO / REQ / RESP / DTO / VO 与枚举
-    ├── ai/         13 个文件：网关、提示词装配、内置资产、check 子包
+    ├── ai/         18 个文件：网关、提示词装配、内置资产、check 子包
     ├── infra/      6 个文件：配置与五个中间件连接
     └── pkg/        13 个文件：ULID、包络、错误、JWT、中间件、密钥封存
 ```
@@ -232,7 +232,7 @@ frontend/src/
 ├── permission.ts  唯一全局守卫：登录态、动态路由注册、项目作用域补全、meta.permCode 兜底
 ├── router/        常量路由（登录 / 重定向 / 404 / 业务壳），业务页由导航树动态 addRoute
 ├── store/         user / permission / project / app / locale / tagsView / notification
-├── api/           21 个模块（含 contracts.ts 契约类型与 http.ts 薄封装）
+├── api/           23 个文件（19 个业务模块 + contracts.ts 契约类型 + http.ts 薄封装 + login/ 目录 2 个）
 ├── request/       请求实例：注入令牌、解包包络、401 清会话
 ├── composables/   usePageQuery（分页列表状态）、useSSE（parseSseBuffer / streamSsePost）、useRowAction
 ├── layout/        Layout.vue 四种布局 + 顶栏、导航、项目切换、通知铃铛

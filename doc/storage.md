@@ -49,7 +49,7 @@ ORDER BY score DESC LIMIT <topK>
 
 字符串转义统一走 `escapeManticoreString`（`\` → `\\`、`'` → `\'`、`"` → `\"`）。
 
-**审计表 `nw_audit`**（配置 `manticore.table_audit`，空值回落 `nw_audit`）。列定义唯一事实源是 `repo/audit_schema_repo.go` 的 `auditColumnSpecList`，共 29 列（列名与类型见 [database.md](database.md) 3.9）。
+**审计表 `nw_audit`**（配置 `manticore.table_audit`，空值回落 `nw_audit`）。列定义唯一事实源是 `repo/audit_schema_repo.go` 的 `auditColumnSpecList`，共 30 列（列名与类型见 [database.md](database.md) 3.9）。
 
 ```sql
 CREATE TABLE IF NOT EXISTS nw_audit(`audit_ulid` string, `log_level_code` string, … , `created_at_ts` bigint)
