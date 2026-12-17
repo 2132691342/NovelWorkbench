@@ -9,7 +9,7 @@
 | --- | --- | --- |
 | 业务前缀 | `/api/v1` | `api/router.go` 的 `v1 := router.Group("/api/v1")` |
 | 探针路径 | `/health`、`/ready`，注册在 `/api/v1` 之外 | `NewRouter` |
-| 接口数量 | `/api/v1` 下 132 条，另有 2 条探针，共 134 条路由注册 | `router.go` |
+| 接口数量 | `/api/v1` 下 145 条，另有 2 条探针，共 147 条路由注册 | `router.go` |
 | 允许方法 | 仅 `GET` / `POST`；`OPTIONS` 只用于 CORS 预检 | `pkg.MethodWhitelistMiddleware` |
 | 请求编码 | `POST` 默认 `application/json`（`ShouldBindJSON`）；`/knowledge/upload` 为 `multipart/form-data` | 各 `*_api.go` |
 | 查询参数 | `GET` 用 query（`ShouldBindQuery`），路径变量用 `c.Param` | 各 `*_api.go` |

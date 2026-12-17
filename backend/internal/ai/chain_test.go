@@ -25,6 +25,7 @@ var builtinCommandCodeMap = map[string][]string{
 	"revise":      {"polish", "deai"},
 	"check":       {"review", "summary"},
 	"deconstruct": {"deconstruct_chapter", "deconstruct_opening"},
+	"breakdown":   {"breakdown_character", "breakdown_structure", "breakdown_style", "breakdown_craft", "breakdown_worldview", "breakdown_overall"},
 	"adapt":       {"to_short_drama", "to_storyboard"},
 }
 

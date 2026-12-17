@@ -42,6 +42,24 @@
       name: '审计留存',
       hint: '审计日志与登录日志的保留窗口，到期由后台任务自动清理。',
       keys: ['audit_retention_days', 'audit_purge_hour']
+    },
+    {
+      code: 'craft_rules',
+      name: '工艺规则库',
+      hint: '可量化写作工艺规则的阈值（钩子间隔、爽点间隔、叙事段长度、开篇红线等），体检分数依据这些规则扣分。',
+      keys: [
+        'craft_rule_hook_interval_words',
+        'craft_rule_thrill_interval_words',
+        'craft_rule_suspense_interval_words',
+        'craft_rule_paragraph_min_runes',
+        'craft_rule_paragraph_max_runes',
+        'craft_rule_surprise_word_per_words',
+        'craft_rule_golden_action_words',
+        'craft_rule_golden_hook_words',
+        'craft_rule_golden_conflict_words',
+        'craft_rule_breakpoint_percent',
+        'craft_rule_dialogue_ratio_percent'
+      ]
     }
   ]
 

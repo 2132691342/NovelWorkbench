@@ -31,13 +31,17 @@ type ToolService struct {
 	characterRepo *repo.CharacterRepo
 	loreRepo      *repo.LoreRepo
 	hookRepo      *repo.ContinuityRepo
+	entityRepo    *repo.EntityRepo
+	settingRepo   *repo.SettingRepo
 }
 
 // NewToolService 构造工具服务。
 func NewToolService(toolRepo *repo.ToolRepo, projectRepo *repo.ProjectRepo, chapterRepo *repo.ChapterRepo,
-	characterRepo *repo.CharacterRepo, loreRepo *repo.LoreRepo, hookRepo *repo.ContinuityRepo) *ToolService {
+	characterRepo *repo.CharacterRepo, loreRepo *repo.LoreRepo, hookRepo *repo.ContinuityRepo,
+	entityRepo *repo.EntityRepo, settingRepo *repo.SettingRepo) *ToolService {
 	return &ToolService{toolRepo: toolRepo, projectRepo: projectRepo, chapterRepo: chapterRepo,
-		characterRepo: characterRepo, loreRepo: loreRepo, hookRepo: hookRepo}
+		characterRepo: characterRepo, loreRepo: loreRepo, hookRepo: hookRepo, entityRepo: entityRepo,
+		settingRepo: settingRepo}
 }
 
 // SeedDefaults 播种并同步内置工具：缺则插入；出厂内容有代码新版本时覆盖；作者改过的保留；
@@ -242,9 +246,9 @@ func (s *ToolService) execute(ctx context.Context, userULID string, toolDO *doma
 	}
 	switch toolDO.ToolCode {
 	case "chapter_check":
-		return s.runChapterCheck(contentText), nil
+		return s.runChapterCheck(ctx, contentText), nil
 	case "deai_scan":
-		return s.runDeAIScan(contentText), nil
+		return s.runDeAIScan(ctx, contentText), nil
 	case "chapter_digest":
 		return s.runChapterDigest(contentText, req.ParamValue), nil
 	case "character_scan":
@@ -253,6 +257,8 @@ func (s *ToolService) execute(ctx context.Context, userULID string, toolDO *doma
 		return s.runForeshadowScan(ctx, userULID, req.ProjectULID, contentText), nil
 	case "lore_lookup":
 		return s.runLoreLookup(ctx, userULID, req.ProjectULID, req.ParamValue), nil
+	case "entity_extract":
+		return s.runEntityExtract(ctx, userULID, req.ProjectULID, req.ChapterULID, contentText), nil
 	default:
 		return domain.ToolInvokeDTO{}, pkg.NewBizError(domain.RespCodeBizFailed, "工具没有服务端实现: "+toolDO.ToolCode)
 	}

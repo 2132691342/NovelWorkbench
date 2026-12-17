@@ -23,6 +23,8 @@ type WorkflowService struct {
 	loreRepo       *repo.LoreRepo        // 世界观设定（就绪度与上下文装配）
 	outlineRepo    *repo.OutlineRepo     // 大纲节点与场景卡（就绪度与上下文装配）
 	promptRepo     *repo.PromptRepo      // 提示词仓储（就绪度检查提示词是否齐备）
+	entityRepo     *repo.EntityRepo      // 正文实体提及仓储（抽取步骤写回）
+	settingRepo    *repo.SettingRepo     // 应用配置仓储（工艺规则覆盖值）
 	promptSvc      *PromptService        // 提示词解析（按编码取正文）
 	providerSvc    *ModelProviderService // 模型选择与授权
 	aiClient       *ai.Client            // 模型网关（执行引擎用）
@@ -35,13 +37,15 @@ type WorkflowService struct {
 func NewWorkflowService(workflowRepo *repo.WorkflowRepo, projectRepo *repo.ProjectRepo,
 	chapterRepo *repo.ChapterRepo, volumeRepo *repo.VolumeRepo, continuityRepo *repo.ContinuityRepo,
 	characterRepo *repo.CharacterRepo, loreRepo *repo.LoreRepo, outlineRepo *repo.OutlineRepo,
-	promptRepo *repo.PromptRepo, promptSvc *PromptService, providerSvc *ModelProviderService,
-	aiClient *ai.Client, notifySvc *NotificationService) *WorkflowService {
+	promptRepo *repo.PromptRepo, entityRepo *repo.EntityRepo, settingRepo *repo.SettingRepo,
+	promptSvc *PromptService, providerSvc *ModelProviderService, aiClient *ai.Client,
+	notifySvc *NotificationService) *WorkflowService {
 	svc := &WorkflowService{
 		workflowRepo: workflowRepo, projectRepo: projectRepo, chapterRepo: chapterRepo,
 		volumeRepo: volumeRepo, continuityRepo: continuityRepo, characterRepo: characterRepo,
-		loreRepo: loreRepo, outlineRepo: outlineRepo, promptRepo: promptRepo, promptSvc: promptSvc,
-		providerSvc: providerSvc, aiClient: aiClient, notifySvc: notifySvc,
+		loreRepo: loreRepo, outlineRepo: outlineRepo, promptRepo: promptRepo, entityRepo: entityRepo,
+		settingRepo: settingRepo, promptSvc: promptSvc, providerSvc: providerSvc,
+		aiClient: aiClient, notifySvc: notifySvc,
 	}
 	svc.runner = newWorkflowRunner(svc)
 	return svc

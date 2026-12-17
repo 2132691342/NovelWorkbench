@@ -1,6 +1,6 @@
 # 测试
 
-测试只保留**长链路**用例：一条用例走完一条真实业务链路，用「环节N」分隔环节，失败时能直接指出断在哪一环。后端 6 个文件 12 条用例，前端 1 个文件 3 条用例。
+测试只保留**长链路**用例：一条用例走完一条真实业务链路，用「环节N」分隔环节，失败时能直接指出断在哪一环。后端 8 个文件 14 条用例，前端 1 个文件 3 条用例。
 
 ## 1. 策略
 
@@ -8,7 +8,7 @@
 
 | 层 | 测什么 | 不测什么 |
 | --- | --- | --- |
-| Go 用例 | 跨环节因果：请求管线与幂等、密钥封存、权限变更与导航装配、对话装配与历史注入、检索融合与索引迁移、提示词资产与身份兜底、模型网关与用量上报、体检门禁、工作流模板/参数/就绪度/上下文/门禁收口、发布导出 | CRUD 透传、JSON 回显、查表、SQL 细节 |
+| Go 用例 | 跨环节因果：请求管线与幂等、密钥封存、权限变更与导航装配、对话装配与历史注入、检索融合与索引迁移、提示词资产与身份兜底、模型网关与用量上报、体检门禁与工艺规则、正文实体抽取、拆书维度与资产契约、工作流模板/参数/就绪度/上下文/门禁收口、发布导出 | CRUD 透传、JSON 回显、查表、SQL 细节 |
 | 前端用例 | 路由装配、SSE 报文解析与事件归并、斜杠命令注册表 | 组件渲染、样式、路由跳转 |
 | 类型检查与构建 | TypeScript 类型、生产构建 | — |
 | 集成验证 | 需要中间件与模型网关的完整业务链路 | 逐控件机械点击 |
@@ -30,13 +30,15 @@
 | `internal/pkg/security_chain_test.go` | `TestSecretSealChain` | 守封存材料边界：封存→解封还原、同明文两次密文不同（nonce 随机）、篡改与材料变更一律解不开且不 panic、材料为空报错——供应商 API Key 的保密性只靠这一条 |
 | `internal/ai/chain_test.go` | `TestBuiltinAssetChain` | 守内置提示词与开书解析：流程/任务编码顺序、数量、唯一性与归属可反查，下线集合与现行清单同源；每份任务块必须含 `【输入】` 与 `【输出格式】` 段落、占位符全部已登记；`BaseSystemPrompt` 非空且含「不写定性/对称排比/万能词/章末/能力边界」五条规则，无身份提示词时 `ComposeSystemPrompt` 回退到它；开书方案能从代码围栏与前后缀文字中取出完整结构，缺字段一律报错 |
 | `internal/ai/chain_test.go` | `TestModelGatewayChain` | 守网关复用与记账：实例缓存键随密钥/协议/地址/模型/参数/超时变化；流式成功只记一条用量、取流阶段不记；流式失败记失败且用量未知；非流式成功一条；分片用量取最大值汇总 |
-| `internal/ai/check/check_chain_test.go` | `TestChapterGateChain` | 守体检结论的因果：空正文直接 `block`、零容忍词计数与分级、缺钩子 `warn`、综合分扣分、干净正文不误判——结论错了会放行污染稿或拦下干净稿 |
+| `internal/ai/check/check_chain_test.go` | `TestChapterGateChain` | 守体检结论的因果：空正文直接 `block`、零容忍词计数与分级、缺钩子 `warn`、综合分扣分、干净正文不误判；工艺规则库默认阈值与配置覆盖生效、超限规则以 `rule_*` 问题追加并扣分 |
 | `internal/service/access_chain_test.go` | `TestAccessControlChain` | 守权限与导航同源：权限码去重保序/空白剔除/非管理员禁用 `*`/未登记报错；内置角色脏权限修复与下线权限剔除；菜单种子组件路径必须在前端存在且编码与路由唯一；可见性过滤与菜单树装配；权限目录去重；用户列表带角色编码走关联查询、未知编码返回空页、不带编码不 JOIN（否则多角色用户重复出行） |
 | `internal/service/ai_chain_test.go` | `TestChatAssemblyChain` | 守一次对话从解析到归档：斜杠命令解析 → 提示词作用域覆盖与停用回退 → 占位符校验 → 上下文块优先级与私人笔记排除 → 装配不丢块 → 消息序列（身份/上下文/提示词为系统级，历史按原生角色）→ `@` 素材来源 → 工具声明与参数解码 → 流式工具调用归并 → 事件契约与 seq → 历史全量注入与单条超长首尾收敛 → 归档逐条编号 |
-| `internal/service/ai_chain_test.go` | `TestPromptAssetChain` | 守提示词播种与身份兜底：现行 16 条一律保留；旧身份提示词即使与任务同名（种类不同）也清理；清单外旧编码同样清理；库内无、查询失败、正文空白三种情况都回退 `BaseSystemPrompt`，且经真实服务入口验证 |
+| `internal/service/ai_chain_test.go` | `TestPromptAssetChain` | 守提示词播种与身份兜底：现行 22 条一律保留；旧身份提示词即使与任务同名（种类不同）也清理；清单外旧编码同样清理；库内无、查询失败、正文空白三种情况都回退 `BaseSystemPrompt`，且经真实服务入口验证 |
 | `internal/service/ai_chain_test.go` | `TestKnowledgeRetrievalChain` | 守检索链路：切片重叠窗口与非法 overlap 收敛 → 查询词抽取（CJK 2-gram、拉丁去重去标点）→ RRF 双通道融合与 TopK → 重排解析 fail-open → 中文 ngram 索引结构迁移（识别旧表、重建、回灌只执行一次，新结构不重建） |
 | `internal/service/workflow_chain_test.go` | `TestWorkflowRunChain` | 守「点一下就能跑」：模板编码唯一、出稿排在入库之前、AI 步骤必须引用提示词、步骤 JSON 往返不丢字段；参数默认值补齐到可跑、越界拒绝、显式关闭审核不被默认值覆盖；活跃运行判定；章节游标越界安全；模板用途决定目标章节范围；就绪度评分口径、数量类补齐建议与文本类不阻塞、提示词缺口点名具体编码 |
 | `internal/service/workflow_chain_test.go` | `TestWorkflowContextChain` | 守上下文与门禁收口：总量收敛（未超原样、等于上限不省略、超出保留首尾并标注且总长不失控）；前情摘要挑选（紧邻本章之前优先、按章序距离排、重做旧章不插队、章序未知按输入顺序）；起草类提示词不得要求输出过程文字；门禁步骤命中就原地更新、缺失才插入，定位条件同时锁类型与状态 |
+| `internal/service/entity_chain_test.go` | `TestEntityExtractChain` | 守实体索引：最长名优先与非重叠匹配、rune 偏移与原文一致、别名低置信度、模型补齐解析（围栏/中文类型/非法 JSON）、合并去重与重叠跳过、别名拆分与伏笔回填匹配口径、服务入口项目归属校验 |
+| `internal/service/breakdown_chain_test.go` | `TestBreakdownChain` | 守拆书契约：六个汇总维度编码唯一、提示词编码全部在内置清单、资产类型映射互逆、运行配置反序列化与损坏容错、活跃状态判定、运行与资产视图组装 |
 | `internal/service/workflow_chain_test.go` | `TestPublishExportChain` | 守导出物整体可发：番茄分类 23 个（男频 14 + 女频 9）编码唯一频道合法；章节标题剥旧编号按「第N章」重编；正文去 Markdown 痕迹；全本拼装（要素头在前、逐章按序）；发布体检分级（空书 error、空白章 error、短章/重名/缺简介/缺分类 warn、草稿 info）且每条带可执行建议 |
 
 ## 3. 切分依据
@@ -68,7 +70,7 @@
 
 | 场景 | 验证方式 |
 | --- | --- |
-| 启动与播种 | 启动日志显示迁移完成、播种 3 个内置模板 / 16 条任务提示词 / 6 个内置工具 / 29 条内置菜单（含 3 个分组与 1 个动作节点）；`/health` 与 `/ready` 返回 200 |
+| 启动与播种 | 启动日志显示迁移完成、播种 3 个内置模板 / 22 条任务提示词 / 7 个内置工具 / 30 条内置菜单（含 3 个分组与 1 个动作节点）；`/health` 与 `/ready` 返回 200 |
 | 登录与导航 | `POST /auth/login` 取令牌 → `GET /menu/nav` 返回按权限过滤的导航树与 `perm_code_list` |
 | 业务接口 | 按模块调用列表/详情/写入，确认 `resp_code=SUCCESS` 且字段符合契约 |
 | AI 流式 | `POST /chat/send` 观察 `thinking` → `chunk` → `done` 事件序列与 `seq` 递增 |
@@ -88,7 +90,9 @@
 | 查询不被缓存 | 写完数据后带同一 `Idempotency-Key` 调两次 `POST /admin/role/list`，第二次必须读到新数据 |
 | 删除幂等 | 同一角色删两次都返回 `SUCCESS`；越权删除他人资源仍返回 `ERR_FORBIDDEN` |
 | 改密失效 | `POST /profile/password/change` 后旧令牌访问任意接口返回 401「密码已变更」，响应里的新令牌可正常访问 |
-| 工具 | `GET /tool/list` 返回 6 个内置工具；`POST /tool/invoke`（`chapter_check`）对含零容忍词的正文返回 `verdict_code=block`；`POST /tool/save` 返回值含真实 `updated_at` |
+| 工具 | `GET /tool/list` 返回 7 个内置工具；`POST /tool/invoke`（`chapter_check`）对含零容忍词的正文返回 `verdict_code=block`；`POST /tool/save` 返回值含真实 `updated_at` |
+| 正文实体 | `POST /entity/extract` 对含角色名/设定名的章节返回 `mention_list`（偏移与原文一致）；`POST /entity/list` 可回读；关联伏笔的 `setup_chapter_ulid` 被回填且状态推进为 `planted` |
+| 拆书流水线 | `POST /breakdown/run/create`（`auto_start_flag=true`）→ 轮询 `GET /breakdown/run/detail/:RunULID` 到 `succeeded` → `aggregate_list` 有维度产物、`POST /craft/asset/list` 有沉淀资产；`POST /craft/asset/apply` 后项目 `style_text` 更新 |
 | 发布导出 | `GET /publish/genre/list` 返回 23 个分类；`POST /publish/export` 的 `issue_list`/`chapter_list`/`full_text` 与写作台抽屉四页签一致 |
 | 前端 | 浏览器逐页访问，检查渲染、空态、加载态与流式输出；写作台点「体检」应出现评分与问题清单 |
 

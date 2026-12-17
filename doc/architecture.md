@@ -39,14 +39,14 @@ flowchart LR
 
 ```
 backend/
-├── cmd/server/main.go        装配与启动（489 行）
+├── cmd/server/main.go        装配与启动（505 行）
 ├── configs/config.yaml       配置模板，凭据留空
 └── internal/
-    ├── api/        28 个文件：HTTP 处理器 + router.go 路由注册
-    ├── service/    52 个文件：业务规则、事务边界、上下文装配
-    ├── repo/       31 个文件：SQL 与中间件访问唯一出口（含 tx.go）
-    ├── domain/     25 个文件：DO / REQ / RESP / DTO / VO 与枚举
-    ├── ai/         18 个文件：网关、提示词装配、内置资产、check 子包
+    ├── api/        30 个文件：HTTP 处理器 + router.go 路由注册
+    ├── service/    60 个文件：业务规则、事务边界、上下文装配
+    ├── repo/       33 个文件：SQL 与中间件访问唯一出口（含 tx.go）
+    ├── domain/     27 个文件：DO / REQ / RESP / DTO / VO 与枚举
+    ├── ai/         20 个文件：网关、提示词装配、内置资产、实体抽取、check 子包
     ├── infra/      6 个文件：配置与五个中间件连接
     └── pkg/        13 个文件：ULID、包络、错误、JWT、中间件、密钥封存
 ```

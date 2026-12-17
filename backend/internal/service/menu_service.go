@@ -46,6 +46,7 @@ var menuSeedList = []menuSeed{
 	{MenuCode: "tools", ParentCode: "group_platform", MenuName: "工具管理", MenuTypeCode: domain.MenuTypePage, ScopeCode: domain.MenuScopeGlobal, RoutePath: "/tools", ComponentPath: "views/Tools/index", IconCode: "tool", PermCode: domain.PermToolManage, SortOrder: 25},
 	{MenuCode: "prompts", ParentCode: "group_platform", MenuName: "提示词库", MenuTypeCode: domain.MenuTypePage, ScopeCode: domain.MenuScopeGlobal, RoutePath: "/prompts", ComponentPath: "views/Prompts/index", IconCode: "sparkles", PermCode: domain.PermPromptManage, SortOrder: 20},
 	{MenuCode: "notifications", ParentCode: "group_platform", MenuName: "通知中心", MenuTypeCode: domain.MenuTypePage, ScopeCode: domain.MenuScopeGlobal, RoutePath: "/notifications", ComponentPath: "views/Notifications/index", IconCode: "bell", SortOrder: 40},
+	{MenuCode: "craft", ParentCode: "group_platform", MenuName: "拆书与创作资产", MenuTypeCode: domain.MenuTypePage, ScopeCode: domain.MenuScopeGlobal, RoutePath: "/craft", ComponentPath: "views/Craft/index", IconCode: "wand", SortOrder: 45},
 
 	{MenuCode: "group_system", MenuName: "系统", MenuTypeCode: domain.MenuTypeGroup, ScopeCode: domain.MenuScopeGlobal, IconCode: "settings", SortOrder: 40},
 	{MenuCode: "admin_users", ParentCode: "group_system", MenuName: "用户管理", MenuTypeCode: domain.MenuTypePage, ScopeCode: domain.MenuScopeGlobal, RoutePath: "/admin/users", ComponentPath: "views/Admin/Users", IconCode: "users", PermCode: domain.PermUserManage, SortOrder: 10},

@@ -19,6 +19,8 @@ type ProjectCascadeDeps struct {
 	LoreRepo       *repo.LoreRepo         // 世界观设定
 	OutlineRepo    *repo.OutlineRepo      // 大纲节点与场景卡
 	ContinuityRepo *repo.ContinuityRepo   // 时间事实、伏笔与章节摘要
+	EntityRepo     *repo.EntityRepo       // 正文实体提及
+	BreakdownRepo  *repo.BreakdownRepo    // 拆书运行与章节明细
 	ChatRepo       *repo.ChatRepo         // AI 会话与消息
 	KnowledgeRepo  *repo.KnowledgeRepo    // 知识库文档与切片
 	ObjectRepo     *repo.ObjectRepo       // MinIO 原文对象
@@ -121,6 +123,8 @@ func (s *ProjectService) Delete(ctx context.Context, userULID string, req *domai
 		txLore := repo.NewLoreRepo(tx)
 		txOutline := repo.NewOutlineRepo(tx)
 		txContinuity := repo.NewContinuityRepo(tx)
+		txEntity := repo.NewEntityRepo(tx)
+		txBreakdown := repo.NewBreakdownRepo(tx)
 		txChat := repo.NewChatRepo(tx)
 		txKnowledge := repo.NewKnowledgeRepo(tx)
 		txWorkflow := repo.NewWorkflowRepo(tx)
@@ -150,6 +154,12 @@ func (s *ProjectService) Delete(ctx context.Context, userULID string, req *domai
 			return err
 		}
 		if err := txContinuity.DeleteByProject(ctx, req.ProjectULID); err != nil {
+			return err
+		}
+		if err := txEntity.DeleteByProject(ctx, req.ProjectULID); err != nil {
+			return err
+		}
+		if err := txBreakdown.DeleteRunsByProject(ctx, req.ProjectULID); err != nil {
 			return err
 		}
 		if err := txChat.DeleteByProject(ctx, req.ProjectULID); err != nil {

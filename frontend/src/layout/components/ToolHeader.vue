@@ -6,12 +6,19 @@
   import UserInfo from '@/components/UserInfo/index.vue'
   import Breadcrumb from '@/components/Breadcrumb/index.vue'
   import { useAppStore, type LayoutMode } from '@/store/modules/app'
+  import { THEME_LIST } from '@/theme/themes'
   import ProjectSwitch from './ProjectSwitch.vue'
   import NotificationBell from './NotificationBell.vue'
 
   const appStore = useAppStore()
 
   const layoutVisible = ref(false)
+  const themeVisible = ref(false)
+
+  const selectTheme = (themeCode: string) => {
+    appStore.setTheme(themeCode)
+    themeVisible.value = false
+  }
 
   const layoutOptions: { value: LayoutMode; label: string; icon: string }[] = [
     { value: 'sidebar', label: '侧边菜单', icon: 'mdi:view-dashboard' },
@@ -68,6 +75,34 @@
       </ElPopover>
 
       <NotificationBell class="header-action" />
+      <ElPopover
+        v-model:visible="themeVisible"
+        placement="bottom-end"
+        :width="240"
+        trigger="click"
+      >
+        <template #reference>
+          <button class="nw-tool-header__action" type="button" title="切换主题">
+            <Icon icon="mdi:palette-outline" :size="18" />
+          </button>
+        </template>
+        <div class="nw-theme-grid">
+          <button
+            v-for="theme in THEME_LIST"
+            :key="theme.theme_code"
+            type="button"
+            :class="['nw-theme-grid__item', { 'is-active': appStore.themeCode === theme.theme_code }]"
+            @click="selectTheme(theme.theme_code)"
+          >
+            <span
+              class="nw-theme-grid__swatch"
+              :style="{ background: theme.primary_color }"
+            />
+            <span class="nw-theme-grid__name">{{ theme.theme_name }}</span>
+            <Icon v-if="appStore.themeCode === theme.theme_code" icon="mdi:check" :size="14" />
+          </button>
+        </div>
+      </ElPopover>
       <ThemeSwitch v-model="appStore.isDark" class="header-action" />
       <UserInfo />
     </div>
@@ -134,6 +169,61 @@
       &:hover {
         background: var(--top-header-hover-color);
       }
+    }
+  }
+
+  .nw-theme-grid {
+    display: grid;
+    gap: 6px;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+
+    &__item {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      padding: 6px 8px;
+      font-size: 12px;
+      color: var(--el-text-color-regular);
+      cursor: pointer;
+      background: transparent;
+      border: 1px solid transparent;
+      border-radius: var(--nw-radius-md);
+      transition:
+        color 0.16s ease,
+        background-color 0.16s ease,
+        border-color 0.16s ease,
+        transform 0.16s ease;
+
+      &:hover {
+        color: var(--el-color-primary);
+        background: var(--nw-primary-soft);
+        transform: scale(1.02);
+      }
+
+      &:active {
+        transform: scale(0.98);
+      }
+
+      &.is-active {
+        font-weight: 600;
+        color: var(--el-color-primary);
+        background: var(--nw-primary-soft);
+        border-color: var(--el-color-primary-light-7);
+      }
+    }
+
+    &__swatch {
+      flex: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+    }
+
+    &__name {
+      flex: 1;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
   }
 

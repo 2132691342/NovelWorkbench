@@ -50,6 +50,7 @@ const (
 	WorkflowStepTypeHumanReview = "human_review" // 人工审核门禁（阻塞运行）
 	WorkflowStepTypeSummary     = "summary"      // 章节摘要（AI）
 	WorkflowStepTypeApply       = "apply"        // 定稿入库（确定性）
+	WorkflowStepTypeExtract     = "extract"      // 正文实体抽取（确定性词表 + 可选模型补齐）
 )
 
 // WorkflowStepDefDTO 模板中的步骤定义（落库为 JSON 数组）。

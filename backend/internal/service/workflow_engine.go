@@ -236,6 +236,8 @@ func (s *WorkflowService) executeStep(ctx context.Context, runULID string, chapt
 		result, outputText, metricJSON, err = s.stepSummary(ctx, runULID, chapter, stepDef, params)
 	case domain.WorkflowStepTypeApply:
 		result, outputText, metricJSON, err = s.stepApply(ctx, runULID)
+	case domain.WorkflowStepTypeExtract:
+		result, outputText, metricJSON, err = s.stepExtract(ctx, chapter)
 	default:
 		// draft / revise：AI 出正文并写回候选正文
 		result, outputText, metricJSON, err = s.stepDraft(ctx, runULID, chapter, stepDef, params)
@@ -318,7 +320,7 @@ func (s *WorkflowService) stepCheck(ctx context.Context, runULID string, chapter
 	if runDO, err := s.workflowRepo.GetRun(ctx, runULID); err == nil && runDO != nil && strings.TrimSpace(runDO.CandidateText) != "" {
 		text = runDO.CandidateText
 	}
-	report := check.Analyze(text)
+	report := check.AnalyzeWithRules(text, craftRuleSetOf(ctx, s.settingRepo))
 	metricJSON := fmt.Sprintf(`{"score_value":%d,"verdict_code":"%s","word_count":%d,"issue_count":%d}`,
 		report.ScoreValue, report.VerdictCode, report.WordCount, len(report.IssueList))
 	var builder strings.Builder

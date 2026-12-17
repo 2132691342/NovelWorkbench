@@ -31,6 +31,7 @@ type RouterDeps struct {
 	KnowledgeAPI  *KnowledgeAPI     // 知识库模块处理器
 	OutlineAPI    *OutlineAPI       // 创作规划模块处理器
 	ContinuityAPI *ContinuityAPI    // 连续性看板模块处理器
+	EntityAPI     *EntityAPI        // 正文实体识别模块处理器
 	PromptAPI     *PromptAPI        // 提示词模块处理器
 	MenuAPI       *MenuAPI          // 菜单与权限目录模块处理器
 	SettingAPI    *SettingAPI       // 应用配置模块处理器
@@ -47,6 +48,7 @@ type RouterDeps struct {
 	LoginLogAPI   *LoginLogAPI      // 登录日志模块处理器
 	JobAPI        *JobAPI           // 异步任务中心处理器
 	WorkflowAPI   *WorkflowAPI      // 工作流模块处理器
+	BreakdownAPI  *BreakdownAPI     // 拆书流水线与创作资产处理器
 }
 
 // NewRouter 装配 HTTP 路由；中间件顺序：Recovery → 请求ID → 日志 → CORS（先处理预检）→ 方法白名单 → 鉴权 → 审计。
@@ -86,6 +88,7 @@ func NewRouter(mode string, deps RouterDeps) *gin.Engine {
 	registerKnowledgeRoutes(v1, deps.KnowledgeAPI)
 	registerOutlineRoutes(v1, deps.OutlineAPI)
 	registerContinuityRoutes(v1, deps.ContinuityAPI)
+	registerEntityRoutes(v1, deps.EntityAPI)
 
 	registerToolRoutes(v1, deps)
 	registerPromptRoutes(v1, deps)
@@ -93,6 +96,7 @@ func NewRouter(mode string, deps RouterDeps) *gin.Engine {
 	registerStatsRoutes(v1, deps.StatsAPI)
 	registerChatRoutes(v1, deps.ChatAPI)
 	registerWorkflowRoutes(v1, deps.WorkflowAPI)
+	registerBreakdownRoutes(v1, deps.BreakdownAPI)
 	registerModelRoutes(v1, deps)
 	registerMenuRoutes(v1, deps)
 	registerAdminRoutes(v1, deps)
@@ -249,6 +253,21 @@ func registerWorkflowRoutes(rg *gin.RouterGroup, handler *WorkflowAPI) {
 	rg.POST("/workflow/run/retry", handler.RunRetry)
 }
 
+// registerBreakdownRoutes 注册拆书流水线与创作资产路由。
+func registerBreakdownRoutes(rg *gin.RouterGroup, handler *BreakdownAPI) {
+	rg.POST("/breakdown/run/create", handler.RunCreate)
+	rg.POST("/breakdown/run/list", handler.RunList)
+	rg.GET("/breakdown/run/detail/:RunULID", handler.RunDetail)
+	rg.POST("/breakdown/run/pause", handler.RunPause)
+	rg.POST("/breakdown/run/resume", handler.RunResume)
+	rg.POST("/breakdown/run/cancel", handler.RunCancel)
+	rg.POST("/breakdown/run/retry", handler.RunRetry)
+	rg.POST("/craft/asset/list", handler.AssetList)
+	rg.POST("/craft/asset/save", handler.AssetSave)
+	rg.POST("/craft/asset/delete", handler.AssetDelete)
+	rg.POST("/craft/asset/apply", handler.AssetApply)
+}
+
 // registerPublishRoutes 注册发布导出模块路由（分类表 + 整书发布包）。
 func registerPublishRoutes(rg *gin.RouterGroup, handler *PublishAPI) {
 	rg.GET("/publish/genre/list", handler.GenreList)
@@ -384,6 +403,12 @@ func registerContinuityRoutes(rg *gin.RouterGroup, handler *ContinuityAPI) {
 	rg.POST("/continuity/hook/list", handler.ListHooks)
 	rg.POST("/continuity/summary/save", handler.SaveSummary)
 	rg.POST("/continuity/summary/list", handler.ListSummaries)
+}
+
+// registerEntityRoutes 注册正文实体识别路由（抽取与列表）。
+func registerEntityRoutes(rg *gin.RouterGroup, handler *EntityAPI) {
+	rg.POST("/entity/extract", handler.Extract)
+	rg.POST("/entity/list", handler.List)
 }
 
 // registerBootstrapRoutes 注册 AI 开书路由（生成方案 → 预览修改 → 落库）。

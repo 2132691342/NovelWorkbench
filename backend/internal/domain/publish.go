@@ -11,28 +11,28 @@ const (
 
 // PublishExportREQ 发布导出请求。
 type PublishExportREQ struct {
-	ProjectULID     string   `json:"project_ulid" form:"project_ulid" binding:"required,max=40"`         // 项目 ULID
-	AuthorName      string   `json:"author_name" binding:"omitempty,max=64"`                            // 署名（笔名），缺省用登录名
-	ChapterULIDList []string `json:"chapter_ulid_list" binding:"omitempty,max=500,dive,max=40"`         // 指定章节，空=全书
+	ProjectULID     string   `json:"project_ulid" form:"project_ulid" binding:"required,max=40"` // 项目 ULID
+	AuthorName      string   `json:"author_name" binding:"omitempty,max=64"`                     // 署名（笔名），缺省用登录名
+	ChapterULIDList []string `json:"chapter_ulid_list" binding:"omitempty,max=500,dive,max=40"`  // 指定章节，空=全书
 }
 
 // PublishExportVO 发布导出视图：发布要素 + 逐章正文 + 全本 TXT + 发布体检清单。
 type PublishExportVO struct {
-	ProjectULID       string             `json:"project_ulid"`       // 项目 ULID
-	BookName          string             `json:"book_name"`          // 书名
-	AuthorName        string             `json:"author_name"`        // 署名
-	GenreCode         string             `json:"genre_code"`         // 分类编码
-	GenreName         string             `json:"genre_name"`         // 分类名称（番茄口径，认不出时回显编码）
-	ChannelName       string             `json:"channel_name"`       // 频道：男频/女频（未分类为空）
-	ProjectStatus     string             `json:"project_status"`     // 状态码：draft/serial/completed
+	ProjectULID       string             `json:"project_ulid"`        // 项目 ULID
+	BookName          string             `json:"book_name"`           // 书名
+	AuthorName        string             `json:"author_name"`         // 署名
+	GenreCode         string             `json:"genre_code"`          // 分类编码
+	GenreName         string             `json:"genre_name"`          // 分类名称（番茄口径，认不出时回显编码）
+	ChannelName       string             `json:"channel_name"`        // 频道：男频/女频（未分类为空）
+	ProjectStatus     string             `json:"project_status"`      // 状态码：draft/serial/completed
 	ProjectStatusName string             `json:"project_status_name"` // 状态名称
-	SynopsisText      string             `json:"synopsis_text"`      // 简介
-	TotalWordCount    int64              `json:"total_word_count"`   // 导出正文总字数
-	VolumeCount       int                `json:"volume_count"`       // 卷数
-	ChapterCount      int                `json:"chapter_count"`      // 导出章节数
-	FullText          string             `json:"full_text"`          // 全本 TXT（发布要素头 + 逐章标题与正文）
-	ChapterList       []PublishChapterVO `json:"chapter_list"`       // 逐章清单
-	IssueList         []PublishIssueVO   `json:"issue_list"`         // 发布体检清单
+	SynopsisText      string             `json:"synopsis_text"`       // 简介
+	TotalWordCount    int64              `json:"total_word_count"`    // 导出正文总字数
+	VolumeCount       int                `json:"volume_count"`        // 卷数
+	ChapterCount      int                `json:"chapter_count"`       // 导出章节数
+	FullText          string             `json:"full_text"`           // 全本 TXT（发布要素头 + 逐章标题与正文）
+	ChapterList       []PublishChapterVO `json:"chapter_list"`        // 逐章清单
+	IssueList         []PublishIssueVO   `json:"issue_list"`          // 发布体检清单
 }
 
 // PublishChapterVO 导出章节视图（标题已按「第N章 标题」规整，正文已按发布口径规整）。

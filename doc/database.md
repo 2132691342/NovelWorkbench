@@ -1,6 +1,6 @@
 # 数据模型
 
-存储分工与降级、命名约定、35 张 PostgreSQL 表的字段与索引、审计全文表、枚举取值。
+存储分工与降级、命名约定、39 张 PostgreSQL 表的字段与索引、审计全文表、枚举取值。
 非关系存储的运行时细节、启动播种顺序、事务边界与备份恢复见 [storage.md](storage.md)。
 
 ## 1. 存储分工
@@ -15,7 +15,7 @@
 
 ```mermaid
 flowchart LR
-  SVC[service 层] -->|GORM| PG[(PostgreSQL<br/>35 张表)]
+  SVC[service 层] -->|GORM| PG[(PostgreSQL<br/>39 张表)]
   SVC -->|PutObject/GetObject| MINIO[(MinIO<br/>novelworkbench)]
   SVC -->|HTTP SQL| MC[(Manticore<br/>nw_audit / nw_chunks)]
   REPO[repo 层] -->|SET/EXISTS| REDIS[(Redis<br/>nw:token:blacklist / nw:idempotency)]
@@ -67,6 +67,7 @@ GORM 默认把 `XxxULID` 推导成 `xxx_ul_id`。`infra.ULIDNamingStrategy.Colum
 | `SES_` | `chat_sessions` | `WFT_` / `WFR_` / `WFS_` | `workflow_templates` / `workflow_runs` / `workflow_steps` |
 | `MSG_` | `chat_messages` | `TRC_` | 工作流链路 ID（不落库） |
 | `TOL_` | `tools` | `REQ_` | 请求链路 ID（不落库） |
+| `ENT_` | `entity_mentions` | `BKR_` / `BKC_` / `AST_` | `breakdown_runs` / `breakdown_chapters` / `craft_assets` |
 
 ### 2.2 列类型与可空性
 
@@ -87,7 +88,7 @@ GORM 默认把 `XxxULID` 推导成 `xxx_ul_id`。`infra.ULIDNamingStrategy.Colum
 
 ## 3. 表结构
 
-`AutoMigrate` 声明 36 个 DO（主批 31 个 + 模型生态批 5 个）；其中 `AuditLogDO` 的 `audit_logs` 在迁移后立即被 `DropTable` 删除（审计已落 Manticore），因此 PostgreSQL 实际存活 **35 张表**。下表「索引」列给出 GORM 生成的索引名（未写名的唯一约束给出其自定义名）。
+`AutoMigrate` 声明 40 个 DO（主批 35 个 + 模型生态批 5 个）；其中 `AuditLogDO` 的 `audit_logs` 在迁移后立即被 `DropTable` 删除（审计已落 Manticore），因此 PostgreSQL 实际存活 **39 张表**。下表「索引」列给出 GORM 生成的索引名（未写名的唯一约束给出其自定义名）。
 
 ### 3.1 用户与权限（4 张）
 
@@ -135,8 +136,8 @@ GORM 默认把 `XxxULID` 推导成 `xxx_ul_id`。`infra.ULIDNamingStrategy.Colum
 | --- | --- | --- | --- | --- |
 | `chat_sessions` | `session_ulid` | `project_ulid`、`user_ulid` | `session_name`（缺省取首条消息前 20 字） | 对话会话 |
 | `chat_messages` | `message_ulid` | `session_ulid` | `role_code`、`content_text text`、`reasoning_text text`（推理模型思考过程）、`prompt_code varchar(32)`、`tool_code_json text`、`ref_doc_json`/`ref_chapter_json`/`ref_summary_json`/`ref_character_json`/`ref_lore_json`/`ref_session_json`（均 `text`，ULID 数组）、`token_used_count bigint` | 消息；引用来源与工具调用结果都落这一行 |
-| `prompts` | `prompt_ulid` | `prompt_code`、`prompt_kind_code`、`scope_code`、`project_ulid`、`domain_code` | `prompt_name`、`scope_code default global`、`domain_code`（内置资产的流程域）、`category_code`、`prompt_text text`（可含 `{{占位符}}`）、`enabled_flag default true`、`builtin_flag default false`、`asset_hash_text varchar(64)`、`customized_flag default false`、`sort_order` | 提示词资产：内置 16 条任务提示词 + 作者自建 |
-| `tools` | `tool_ulid` | `tool_code`（唯一）、`tool_type_code` | `tool_name`、`description_text varchar(256)`（模型可见）、`param_schema_json text`、`enabled_flag default true`、`builtin_flag default false`、`asset_hash_text`、`customized_flag default false`、`sort_order` | 内置 6 个工具，由模型自行决定调用 |
+| `prompts` | `prompt_ulid` | `prompt_code`、`prompt_kind_code`、`scope_code`、`project_ulid`、`domain_code` | `prompt_name`、`scope_code default global`、`domain_code`（内置资产的流程域）、`category_code`、`prompt_text text`（可含 `{{占位符}}`）、`enabled_flag default true`、`builtin_flag default false`、`asset_hash_text varchar(64)`、`customized_flag default false`、`sort_order` | 提示词资产：内置 22 条任务提示词 + 作者自建 |
+| `tools` | `tool_ulid` | `tool_code`（唯一）、`tool_type_code` | `tool_name`、`description_text varchar(256)`（模型可见）、`param_schema_json text`、`enabled_flag default true`、`builtin_flag default false`、`asset_hash_text`、`customized_flag default false`、`sort_order` | 内置 7 个工具，由模型自行决定调用 |
 
 ### 3.6 模型生态（5 张）
 
@@ -170,7 +171,16 @@ GORM 默认把 `XxxULID` 推导成 `xxx_ul_id`。`infra.ULIDNamingStrategy.Colum
 
 `current_index` 指向第几章、`current_step_index` 指向该章内的第几步。审核通过时两者一起前移，运行因此能从审核点续跑而不是从头重跑。
 
-### 3.9 审计全文表（Manticore，不在 PostgreSQL）
+### 3.9 实体识别与拆书资产（4 张）
+
+| 表 | 主键 | 索引 | 关键字段 | 用途 |
+| --- | --- | --- | --- | --- |
+| `entity_mentions` | `mention_ulid` | `project_ulid`、`chapter_ulid`、`entity_type_code`、`entity_ulid` | `surface_text`、`entity_type_code`（character/world/rule/item/place/event/note）、`entity_ulid`（指向角色卡或设定条目，模型补全为空）、`start_offset`/`end_offset`（rune 偏移，左闭右开）、`confidence_value`、`source_quote_text` | 正文实体区间索引，编辑器高亮与伏笔回填共用 |
+| `breakdown_runs` | `run_ulid` | `project_ulid`、`user_ulid`、`run_status_code`、`trace_id` | `stage_code`（chapter/aggregate/done）、`config_json`、`total_chapter_count`、`finished_chapter_count`、`current_index`、`error_message`、`pause_requested_flag`/`cancel_requested_flag`、`started_at`/`finished_at` | 拆书运行实例 |
+| `breakdown_chapters` | `detail_ulid` | `run_ulid`、`project_ulid`、`chapter_ulid`、`chapter_status_code` | `chapter_index`、`chapter_name`、`dimension_json`、`output_text`（截断 20000 字）、`error_message`、`attempt_count`、`latency_ms` | 拆书章节明细（一章一行，断点续跑依据） |
+| `craft_assets` | `asset_ulid` | `asset_type_code`、`source_project_ulid`、`source_run_ulid`、`asset_status_code` | `asset_title`、`content_text`、`source_project_name`（快照）、`apply_count`、`apply_project_ulid` | 跨项目复用的创作资产（文风画像/结构模板/人物模板等） |
+
+### 3.10 审计全文表（Manticore，不在 PostgreSQL）
 
 `nw_audit` 一行一个 span，列定义唯一事实源是 `repo/audit_schema_repo.go` 的 `auditColumnSpecList`：
 
@@ -257,9 +267,9 @@ GORM 默认把 `XxxULID` 推导成 `xxx_ul_id`。`infra.ULIDNamingStrategy.Colum
 | `chat_messages.role_code` | `user` / `assistant` / `system` |
 | SSE 事件类型 | `thinking` / `chunk` / `done` / `error` |
 | `prompts.scope_code` | `global` / `project` |
-| `prompts.prompt_kind_code` | `system`（仅作者自建）/ `command`（内置 16 条） |
+| `prompts.prompt_kind_code` | `system`（仅作者自建）/ `command`（内置 22 条） |
 | `prompts.category_code` | `write` / `revise` / `outline` / `setting` / `review` / `other` |
-| `prompts.domain_code`（内置） | `market` / `plan` / `character` / `draft` / `revise` / `check` / `deconstruct` / `adapt` |
+| `prompts.domain_code`（内置） | `market` / `plan` / `character` / `draft` / `revise` / `check` / `deconstruct` / `breakdown` / `adapt` |
 | `tools.tool_type_code` | `builtin` |
 | `model_providers.protocol_code` | `openai` / `anthropic` |
 | `model_providers`/`model_catalogs.last_test_status_code` | `untested` / `success` / `failed` |
@@ -287,10 +297,16 @@ stateDiagram-v2
 | `jobs.job_status_code` | `queued` / `running` / `success` / `failed` |
 | `workflow_templates.template_code`（内置） | `chapter_draft` / `chapter_polish` / `chapter_deai` |
 | `workflow_runs.run_status_code` | `queued` / `running` / `waiting_review` / `succeeded` / `failed` / `canceled` / `paused` |
-| `workflow_steps.step_type_code` | `draft` / `check` / `revise` / `review` / `human_review` / `summary` / `apply` |
+| `workflow_steps.step_type_code` | `draft` / `check` / `revise` / `review` / `human_review` / `summary` / `apply` / `extract` |
+| `breakdown_runs.run_status_code` | `queued` / `running` / `succeeded` / `failed` / `canceled` / `paused` |
+| `breakdown_runs.stage_code` | `chapter` / `aggregate` / `done` |
+| `breakdown_chapters.chapter_status_code` | `pending` / `running` / `success` / `failed` |
+| `craft_assets.asset_type_code` | `style` / `structure` / `character` / `craft` / `worldview` / `overall` / `opening` |
+| `entity_mentions.entity_type_code` | `character` / `world` / `rule` / `item` / `place` / `event` / `note` |
 | `workflow_steps.step_status_code` | `queued` / `running` / `success` / `failed` / `skipped` / `rejected` |
 | 审计 `log_level_code` | `info` / `warn` / `error` |
 | 审计 `span_type_code` | `http` / `workflow_step` / `ai_call` / `job` / `system` |
 | 依赖健康 `status_code` | `up` / `down` / `degraded`（`dependency_code` 取 `postgres` / `redis` / `rabbitmq` / `minio` / `manticore` / `model`） |
 | 发布体检 `level_code` | `error` / `warn` / `info` |
 | 章节体检 `verdict_code` | `pass` / `revise` / `block`；问题级别 `block` / `warn` / `info` |
+| 工艺规则阈值配置键 | `craft_rule_hook_interval_words` 等 11 项（见 [test.md](test.md) 与 `service/setting_service.go`） |

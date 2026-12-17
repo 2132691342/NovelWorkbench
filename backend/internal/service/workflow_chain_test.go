@@ -239,7 +239,7 @@ func TestWorkflowContextChain(t *testing.T) {
 	if err != nil {
 		t.Fatalf("打开 DryRun 数据库失败：%v", err)
 	}
-	fallbackSvc := NewWorkflowService(repo.NewWorkflowRepo(fallbackDB), nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
+	fallbackSvc := NewWorkflowService(repo.NewWorkflowRepo(fallbackDB), nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil)
 	if err := fallbackSvc.closeGateStep(context.Background(), &domain.WorkflowRunDO{
 		RunULID: "WFR_TEST", ChapterULIDListJSON: `["CH_TEST"]`, CurrentIndex: 0, CurrentStepIndex: 4,
 	}, 4, domain.WorkflowStepTypeHumanReview, "人工审核", domain.WorkflowStepStatusSuccess, "审核通过"); err != nil {

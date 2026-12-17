@@ -203,7 +203,7 @@ flowchart LR
 | 4 | `infra.NewPostgres`：DSN + 连接池 + `Ping` | 致命，日志「Postgres 连接失败」 |
 | 5 | `pkg.RegisterActorCallbacks(db)`：审计字段自动填充 | 致命，日志「审计字段回调注册失败」 |
 | 6 | `dedupeModelEcosystem(ctx, db, "迁移前")` | 告警；老库首次启动表还不存在时内部直接跳过 |
-| 7 | `db.AutoMigrate` 声明 31 张（含第 10 步即删的 `audit_logs`）；与第 8 步的 5 张模型生态表合计 36 张，PG 最终存活 35 张 | 致命，日志「数据库迁移失败」 |
+| 7 | `db.AutoMigrate` 声明 35 张（含第 10 步即删的 `audit_logs`，以及新增的 `entity_mentions`、`breakdown_runs`、`breakdown_chapters`、`craft_assets`）；与第 8 步的 5 张模型生态表合计 40 张，PG 最终存活 39 张 | 致命，日志「数据库迁移失败」 |
 | 8 | `db.AutoMigrate` 迁移 5 张模型生态表（`ModelProviderDO`、`ModelCatalogDO`、`ModelRoleGrantDO`、`ModelUserGrantDO`、`ModelUsageStatDO`） | 首次失败 → 去重（「重试前」）→ 再迁移；仍失败才致命（唯一索引建不起来） |
 | 9 | `dedupeModelEcosystem(ctx, db, "迁移后")` | 告警 |
 | 10 | 清理下线结构：`HasTable`/`HasColumn` 后 DROP 表 `audit_logs`、`skills`、`skill_references`、`prompt_profiles`、`slash_commands`；删列 `chat_sessions.summary_text`、`chat_sessions.compact_at`、`chat_messages.skill_code`、`chat_messages.ref_message_json`、`chat_messages.ref_prompt_json` | 告警；先判存在再删，避免每次启动刷 `SQLSTATE 42703` |
@@ -214,9 +214,9 @@ flowchart LR
 | 15 | `pkg.NewJWTSigner(cfg.JWT.Secret, cfg.JWTExpireTTL())` | 致命 |
 | 16 | 装配全部 repo / service / `ai.NewClient`；`providerService.SeedDefault`（条件见 5.1） | 播种失败 → 告警「默认模型供应商播种失败，可在页面手工添加」 |
 | 17 | `providerService.MigrateLegacyModels`：把仍带旧列 `chat_model_name` 且无目录行的供应商补成目录行 | 告警，不阻断 |
-| 18 | `toolService.SeedDefaults`（6 个内置工具）、`promptService.SeedDefaults`（16 条内置任务提示词）、`workflowService.SeedDefaults`（3 个内置模板）、`settingService.SeedDefaults`（4 项默认配置）、`menuService.SeedDefaults`（29 条内置菜单/权限）、`roleService.SeedDefaults`（内置角色 + 脏权限修正） | 任一步失败即致命；角色依赖菜单先登记权限码，顺序不可颠倒 |
+| 18 | `toolService.SeedDefaults`（7 个内置工具）、`promptService.SeedDefaults`（22 条内置任务提示词）、`workflowService.SeedDefaults`（3 个内置模板）、`settingService.SeedDefaults`（15 项默认配置）、`menuService.SeedDefaults`（30 条内置菜单/权限）、`roleService.SeedDefaults`（内置角色 + 脏权限修正） | 任一步失败即致命；角色依赖菜单先登记权限码，顺序不可颠倒 |
 | 19 | `userAdminService.BootstrapAdmin("admin", "admin@novelworkbench.local", cfg.App.AdminPassword)`，仅用户表为空时创建 | 致命 |
-| 20 | `auditService.EnsureSchema` 建 Manticore 审计表并做退化自愈；`go auditService.RunRetentionJob`；`go workflowService.RecoverInterrupted` | 建表失败 → 告警，审计写入降级；两个 goroutine 不阻塞启动 |
+| 20 | `auditService.EnsureSchema` 建 Manticore 审计表并做退化自愈；`go auditService.RunRetentionJob`；`go workflowService.RecoverInterrupted`；`go breakdownService.RecoverInterrupted` | 建表失败 → 告警，审计写入降级；后台 goroutine 不阻塞启动 |
 | 21 | `go knowledgeWorker.Run(ctx)`：先确保切片表结构（旧结构重建 + 回灌）、再孤儿对账、最后消费队列 | 异常退出 → 告警「知识库索引 worker 异常退出」 |
 | 22 | 装配 `AuthMiddleware` / `IdempotencyMiddleware` / `AuditMiddleware` 与路由，`http.Server{ReadTimeout, WriteTimeout}` 后 `ListenAndServe` | 监听失败进入关闭流程并记错误 |
 

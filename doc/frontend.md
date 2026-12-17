@@ -10,17 +10,20 @@
 | --- | --- |
 | `src/main.ts` | 入口，装配顺序固定：`setupStore` → `setupPermission` → `setupI18n` → `setupGlobCom` → `app.use(ElementPlus)` → `setupRouter` → `app.mount('#app')` |
 | `src/App.vue` | 根组件：`ConfigGlobal` 包裹 `RouterView`；`useMediaQuery('(max-width: 767px)')` 同步 `appStore.mobile`，窄屏自动置 `collapse=true` |
-| `src/api/` | 21 个顶层文件（19 个业务模块 + `http.ts`（`get`/`post` 薄封装）与 `contracts.ts`（后端 VO 类型））+ `login/` 目录（2 个文件） |
+| `src/api/` | 23 个顶层文件（21 个业务模块 + `http.ts`（`get`/`post` 薄封装）与 `contracts.ts`（后端 VO 类型））+ `login/` 目录（2 个文件） |
 | `src/request/index.ts` | 请求实例：令牌注入、包络解包、401 会话过期、幂等键、在途合并 |
 | `src/permission.ts` | 唯一全局守卫：登录态、动态路由注册、项目作用域补全、页面权限码 |
 | `src/router/index.ts` | 常量路由：`/login`、`/`（`Layout` + `redirect` 子路由）、`/404`、`/:pathMatch(.*)*`（`Fallback`） |
 | `src/utils/routerHelper.ts` | 导航树 → 路由记录；`pathResolve`、`routeNameOf`、`resolveView`、`substituteProject` |
 | `src/store/modules/` | `user`、`permission`、`project`、`app`、`locale`、`tagsView`、`notification` 七个 store |
 | `src/layout/Layout.vue` | 四种布局外壳；`components/` 下 `ToolHeader`（布局切换/折叠/面包屑/项目切换/通知/主题/用户）、`PrimaryNav`、`ProjectSwitch`、`NotificationBell`、`AppView`（`router-view` + `keep-alive`） |
-| `src/layout/menuIcons.ts` | 后端 `icon_code` → 图标键，29 条映射，未登记回落 `mdi:file-document-outline` |
+| `src/layout/menuIcons.ts` | 后端 `icon_code` → 图标键，32 条映射，未登记回落 `mdi:file-document-outline` |
 | `src/components/` | 15 个通用件：`Menu`、`ContentWrap`、`CountTo`、`Footer`、`LocaleDropdown`、`Logo`、`Breadcrumb`、`TagsView`、`ContextMenu`、`Collapse`、`Echart`、`ConfigGlobal`、`UserInfo`、`Backtop`、`Error` |
 | `src/composables/` | `usePageQuery`（分页状态）、`useRowAction`（行级动作锁）、`useSSE`（流式请求） |
-| `src/hooks/` | `useTheme`（切 `dark` class）、`useTitle`、`useLocale` |
+| `src/hooks/` | `useTheme`（按主题注册表写根节点 class 与 CSS 变量）、`useTitle`、`useLocale` |
+| `src/theme/themes.ts` | 12 套内置主题注册表（浅色 7 + 深色 5）与 `applyTheme` 令牌注入 |
+| `src/views/Workspace/editorSettings.ts` | 编辑器排版设置（字体/字号/行高/段间距/缩进/minimap/对白高亮/实体高亮样式），`localStorage` 持久化 |
+| `src/views/Workspace/entityHighlight.ts` | CodeMirror 实体高亮 `StateField` 与对白高亮 `ViewPlugin` |
 | `src/plugins/` | `echarts`（按需注册）、`vueI18n` |
 | `src/icons.ts` | 80 条 `mdi:*` 图标登记表，供全局 `Icon` 按名渲染 |
 | `src/locales/zh-CN.ts` | 界面壳文案五组：`common` / `error` / `layout` / `login` / `router` |
@@ -88,7 +91,7 @@
 
 ### 2.3 Element Plus 桥接与暗色
 
-`html:root` 把 Element Plus 的主色阶（`--el-color-primary` 及 `light-3/5/7/8/9`、`dark-2`）、背景、填充、描边、文本变量整体指向品牌色；`html:root.dark` 提供整组暗色值（主色切到 `--saas_dashboard-color-2`）。主题由 `useTheme()` 监听 `appStore.isDark` 切换根节点 `dark`/`light` class，`appStore` 持久化 `isDark`，刷新后不闪回。`ConfigGlobal` 的 `ElConfigProvider` 负责组件语言包与断点，`App.vue` 与 `ConfigGlobal` 都监听 767px 断点，两处必须一致，否则抽屉样式与遮罩会失效。
+`html:root` 把 Element Plus 的主色阶（`--el-color-primary` 及 `light-3/5/7/8/9`、`dark-2`）、背景、填充、描边、文本变量整体指向品牌色；`html:root.dark` 提供整组暗色值（主色切到 `--saas_dashboard-color-2`）。主题由 `useTheme()` 监听 `appStore.isDark` 与 `appStore.themeCode`：`theme/themes.ts` 注册 12 套主题（靛蓝/海蓝/翡翠/琥珀/玫瑰/紫罗兰/石板 + 午夜蓝/黑曜石/墨绿夜/绯红夜/琥珀夜），`applyTheme` 把主色/表面/文字等令牌写到根节点内联变量；默认主题（靛蓝 + 浅色）清空覆盖回到基线令牌。`appStore` 持久化 `isDark` 与 `themeCode`，刷新后不闪回；顶栏调色板按钮切换主题。`ConfigGlobal` 的 `ElConfigProvider` 负责组件语言包与断点，`App.vue` 与 `ConfigGlobal` 都监听 767px 断点，两处必须一致，否则抽屉样式与遮罩会失效。
 
 ### 2.4 按钮五态
 
@@ -230,7 +233,8 @@
 | 页面 | 文件 | 关键实现 |
 | --- | --- | --- |
 | 工作台 | `views/Dashboard/index.vue` + `components/{BootstrapDialog,ProjectFormDialog,TrendChart}.vue` | 统计卡 + 近 30 天趋势（`Echart`）+ 待审核任务区块（`GET /workflow/run/pending`，最多 10 条，点「去审核」带 `?run=` 直达审核抽屉）+ 项目卡网格 + 分页（`usePageQuery`，`page_size` 默认 20）+ AI 开书向导（创意 → 方案预览 → 一次性落库并进入写作台） |
-| 写作台 | `views/Workspace/index.vue` 及同级 16 个文件 | 三栏：`WorkspaceTree`（卷章增删改、搜索、折叠）/ `ChapterEditor`（CodeMirror，`SAVE_DEBOUNCE_MS = 2000` 自动保存、实时字数、梗概折叠）/ `AiPanel`（会话、`/` 提示词、`@` 引用、流式、插入/替换）。顶栏「体检」开 `ChapterCheckPanel`（评分环 + 分级问题 + 「让 AI 修」）、「AI 复审」、「本章开跑」跳 `/workflow/{project}?chapter={chapter}`、「发布导出」开 `PublishExportDrawer` |
+| 写作台 | `views/Workspace/index.vue` 及同级 18 个文件 | 三栏：`WorkspaceTree`（卷章增删改、搜索、折叠）/ `ChapterEditor`（CodeMirror，`SAVE_DEBOUNCE_MS = 2000` 自动保存、实时字数、梗概折叠；「排版」抽屉调字体/字号/行高/段间距/缩进/minimap/对白高亮/实体高亮样式；正文变化 4 秒防抖调 `/entity/extract` 并按类型高亮实体、显示实体徽标）/ `AiPanel`（会话、`/` 提示词、`@` 引用、流式、插入/替换）。顶栏「体检」开 `ChapterCheckPanel`（评分环 + 分级问题 + 「让 AI 修」）、「AI 复审」、「本章开跑」跳 `/workflow/{project}?chapter={chapter}`、「发布导出」开 `PublishExportDrawer` |
+| 拆书与创作资产 | `views/Craft/index.vue` | 两个页签：拆书运行（一键拆解、状态过滤、运行表格、暂停/继续/取消/重试、详情抽屉含章节拆解/热力图/六维汇总、4 秒轮询）与创作资产库（类型过滤、搜索、卡片、复制/应用到当前项目/编辑/删除） |
 | AI 面板 | `AiPanel.vue` + `ChatComposer` / `ChatMessage` / `ComposerPopup` / `ThinkingPanel` + `chatStream.ts` / `composerCommands.ts` / `useChatRefs.ts` / `useChatSessions.ts` / `wordCount.ts` / `types.ts` | 见 5.1 |
 | 自动化工作流 | `views/Workflow/index.vue` + `components/` 7 个组件 | 就绪度面板（`WorkflowReadinessPanel`：`score_value` 进度环 + 未就绪清单 + 「去补齐」`fix_route`）、四张状态卡（`running`/`waiting_review`/`finished`/`failed`）、运行卡网格（`WorkflowRunCard`，暂停/继续/重试）、三步向导（`WorkflowCreateDialog` + `WorkflowConstraintStep`）、运行详情抽屉（`WorkflowRunDrawer`，待审核时 `WorkflowReviewPanel` 展示候选正文与通过/退回，下方 `WorkflowStepTimeline` 按章分组）。有活跃运行时每 5 秒轮询，无活跃运行即停；支持 `?run=` 与 `?chapter=` 深链 |
 | 创作规划 | `views/Outline/index.vue` + `components/{OutlineTree,NodeDetail,OutlineNodeDialog,SceneDialog}.vue`、`tree.ts`、`meta.ts` | 左侧大纲树（扁平化遍历做选中与存在性判定），右侧节点详情与场景卡列表/编辑 |
@@ -244,7 +248,7 @@
 | 工具管理 | `views/Tools/index.vue` + `components/ToolEditDrawer.vue` | 内置/自建标记 + 启停开关 + 抽屉编辑（说明、参数声明）+ 试运行抽屉（默认取当前项目第一章正文，展示结果与指标） |
 | 提示词库 | `views/Prompts/index.vue` + `components/{PromptEditDrawer,PromptPreviewDrawer}.vue` | 按 `domain_code` 分组（内置流程固定顺序，自建排最后），身份（`system`）在前、任务（`command`）在后；种类/作用域/仅启用过滤；开关切换回传完整提示词体整体覆盖；只读预览 |
 | 管理端 | `views/Admin/*.vue`（9 个页面）+ `components/`（14 个 `.vue` + `passwordStrength.ts` + 两个 `.less`） | 见 5.2 |
-| 系统设置 | `views/Settings/index.vue` | 按 `setting_value_type` 渲染控件（`int` 用 `ElInputNumber` 带区间与默认值、`bool` 用 `ElSwitch`、其余文本框）+ 「有 N 项未保存」提示条 + 保存全部/放弃 + 逐项失败定位 + `onBeforeRouteLeave` 拦截未保存改动 |
+| 系统设置 | `views/Settings/index.vue` | 按 `setting_value_type` 渲染控件（`int` 用 `ElInputNumber` 带区间与默认值、`bool` 用 `ElSwitch`、其余文本框）+ 「有 N 项未保存」提示条 + 保存全部/放弃 + 逐项失败定位 + `onBeforeRouteLeave` 拦截未保存改动；分组含知识库检索/写作目标/审计留存/工艺规则库 |
 | 个人中心 | `views/Profile/index.vue` | 账号信息卡（登录名、状态、角色标签、注册/更新时间、用户标识）+ 资料编辑 + 改密（当前密码 + 强度条 + 二次确认，成功后清会话跳登录）+ 权限只读标签云 |
 | 通知中心 | `views/Notifications/index.vue` | 全部/未读切换 + 全部已读 + 单条已读 + 删除二次确认 + 未读徽标 + 点击摘要展开全文 + 空态按筛选给文案 |
 
@@ -285,7 +289,7 @@
 
 | 场景 | 选型 | 理由 |
 | --- | --- | --- |
-| 章节正文 | CodeMirror 6（`@codemirror/view` + `lang-markdown` + `commands`） | 体积小、可控、行号/历史栈/行换行够用；`EditorView.updateListener` 驱动防抖保存与字数 |
+| 章节正文 | CodeMirror 6（`@codemirror/view` + `lang-markdown` + `commands`） | 体积小、可控、行号/历史栈/行换行够用；`EditorView.updateListener` 驱动防抖保存与字数；主题与高亮分别装在 `Compartment` 里，改排版/开关高亮只重配扩展不销毁编辑器；实体高亮用 `StateField` 装饰、对白高亮用 `ViewPlugin`；minimap 是右侧纯 CSS 行宽条（非 CodeMirror 包） |
 | 笔记 | 原生 `textarea` + `marked`（双栏） | `markdown`/`rich` 两种模式共用同一自动保存通道，不需要富文本工具栏 |
 | 关系图谱 | AntV X6（动态 `import`） | 节点拖拽与边标签开箱可用；卸载 `graph.dispose()` 防泄漏 |
 | 趋势与用量 | ECharts（`plugins/echarts` 按需注册 Line/Bar/Pie + Title/Tooltip/Grid/Legend + Canvas） | 折线/柱状足以表达字数与调用量，按需注册避免全量包 |

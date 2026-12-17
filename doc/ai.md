@@ -28,7 +28,8 @@ AI 能力按「单轮可控生成 + 服务端确定性校验」设计：用户�
 | `ai.ProviderSpec` | 同上 | 单次调用所需的供应商快照；`APIKey` 明文只存在于内存 |
 | `ai.UsageRecorder` / `ai.UsageRecord` | `backend/internal/ai/usage.go` | 用量上报接口，由 `service.ModelUsageService` 实现 |
 | `ai.AssembleContext` / `ai.CondenseBlock` / `ai.RenderPrompt` / `ai.ComposeSystemPrompt` | `backend/internal/ai/prompt.go` | 上下文装配、单块收敛、模板渲染、系统消息组合 |
-| `ai.BuiltinDomains` / `ai.BuiltinCommandCodeSet` / `ai.BuiltinCommandHashOf` | `backend/internal/ai/prompt_assets.go` + `domain_<流程>.go` | 16 条内置任务提示词、下线集合与出厂指纹 |
+| `ai.BuiltinDomains` / `ai.BuiltinCommandCodeSet` / `ai.BuiltinCommandHashOf` | `backend/internal/ai/prompt_assets.go` + `domain_<流程>.go` | 22 条内置任务提示词、下线集合与出厂指纹 |
+| `ai.ExtractEntityMentions` / `ai.ParseModelEntityItems` / `ai.MergeModelMentions` | `backend/internal/ai/entity_extract.go` | 正文实体词表匹配与模型补齐合并（见 [entity.md](entity.md)） |
 | `ai.BaseSystemPrompt` | `backend/internal/ai/prompt_base.go` | 无身份提示词时的内置作者人格（704 字） |
 | `ai.ToolSpec` / `ai.ToolInfos` / `ai.DecodeToolArguments` | `backend/internal/ai/toolcall.go` | 工具声明构造与参数解码 |
 
@@ -236,7 +237,7 @@ streamOnce → 无 tool_calls → 落库，done.tool_code_list = 本轮全部编
 | 种类 | `prompt_kind_code` | 是否内置 | 下发位置 |
 | --- | --- | --- | --- |
 | 身份提示词 | `system` | 不内置，作者自建 | 消息序列第 1 条，经 `ComposeSystemPrompt` 与项目文风合并 |
-| 任务提示词 | `command` | 内置 16 条 | 消息序列第 3 条，渲染后独立下发 |
+| 任务提示词 | `command` | 内置 22 条 | 消息序列第 3 条，渲染后独立下发 |
 
 `PromptService.SystemPromptOf` 的解析顺序：请求显式 `system_prompt_code` → 启用的全局默认身份提示词（`GetDefaultSystem`：`scope_code='global' AND prompt_kind_code='system' AND enabled_flag=true`，`ORDER BY sort_order ASC, created_at ASC`）→ `ai.BaseSystemPrompt`。`pickSystemPromptText` 对「查询失败」「正文空白」同样回退内置人格，绝不返回空串。
 

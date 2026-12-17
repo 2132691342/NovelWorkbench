@@ -1,10 +1,10 @@
 # 接口清单
 
-`backend/internal/api/router.go` 共注册 **134 条路由**：`/api/v1` 下 **132 条**业务接口 + **2 条**探针（`/health`、`/ready`，挂在 `/api/v1` 之外、不经鉴权）。本文按模块分组逐条列出，每组表末给出条数，各组合计 132。
+`backend/internal/api/router.go` 共注册 **147 条路由**：`/api/v1` 下 **145 条**业务接口 + **2 条**探针（`/health`、`/ready`，挂在 `/api/v1` 之外、不经鉴权）。本文按模块分组逐条列出，每组表末给出条数，各组合计 145。
 
 通用约定、响应包络、业务码、中间件链、权限码与特殊端点见 [api.md](api.md)。表中「权限码」为空表示登录用户即可访问，数据范围由归属校验收窄；「说明」只写接口职责与关键规则，字段级定义以 `backend/internal/domain/*.go` 为唯一事实源。
 
-## 1. 探针（2 条，不计入 132）
+## 1. 探针（2 条，不计入 145）
 
 | 方法 | 路径 | 权限码 | 说明 |
 | --- | --- | --- | --- |
@@ -170,6 +170,29 @@
 | POST | `/continuity/summary/save` | — | 保存章节摘要；不带 `summary_ulid` 时按 `(project, chapter)` 覆盖 |
 | POST | `/continuity/summary/list` | — | 摘要列表，按状态与章节过滤 |
 
+## 13.1 正文实体识别（2 条）
+
+| 方法 | 路径 | 权限码 | 说明 |
+| --- | --- | --- | --- |
+| POST | `/entity/extract` | — | 抽取章节正文实体：规则词表最长匹配优先，`use_model_flag` 为真时模型补齐未命中专名；`persist_flag` 缺省写回 `entity_mentions` 并回填伏笔章节定位 |
+| POST | `/entity/list` | — | 查询章节已落库实体提及，可按类型过滤，回填实体名称 |
+
+## 13.2 拆书流水线与创作资产（11 条）
+
+| 方法 | 路径 | 权限码 | 说明 |
+| --- | --- | --- | --- |
+| POST | `/breakdown/run/create` | — | 创建拆书运行：解析目标章节 → 落库运行与章节明细 → `auto_start_flag` 立即执行 |
+| POST | `/breakdown/run/list` | — | 分页查询拆书运行，按项目与状态过滤 |
+| GET | `/breakdown/run/detail/:RunULID` | — | 运行详情：章节拆解明细、六维汇总产物与热力图 |
+| POST | `/breakdown/run/pause` | — | 请求暂停拆书运行（活跃状态） |
+| POST | `/breakdown/run/resume` | — | 继续暂停的拆书运行 |
+| POST | `/breakdown/run/cancel` | — | 取消拆书运行 |
+| POST | `/breakdown/run/retry` | — | 重试失败的拆书运行（失败章节重置后重新入队） |
+| POST | `/craft/asset/list` | — | 创作资产列表，按类型、状态、关键词过滤 |
+| POST | `/craft/asset/save` | — | 新建/更新创作资产 |
+| POST | `/craft/asset/delete` | — | 删除创作资产（幂等） |
+| POST | `/craft/asset/apply` | — | 把资产应用到目标项目：文风资产写入项目 `style_text`，其余记录应用计数 |
+
 ## 14. 模型生态与运行状态（13 条）
 
 | 方法 | 路径 | 权限码 | 说明 |
@@ -229,11 +252,13 @@
 | AI 对话 | 5 |
 | 自动化工作流 | 14 |
 | 创作规划与连续性 | 13 |
+| 正文实体识别 | 2 |
+| 拆书流水线与创作资产 | 11 |
 | 模型生态与运行状态 | 13 |
 | 系统管理 | 20 |
-| **合计（`/api/v1`）** | **132** |
+| **合计（`/api/v1`）** | **145** |
 | 探针（`/health`、`/ready`） | 2 |
-| **路由注册总数** | **134** |
+| **路由注册总数** | **147** |
 
 ## 17. 跨模块规则
 
@@ -247,11 +272,13 @@
 | 角色与设定 | 关系边拒绝自环且两端须同项目；`lore_type_code='note'` 的创作笔记禁止注入 AI 上下文 |
 | 知识库 | 上传超限与非法扩展名返回 `ERR_INVALID_PARAM`；`search_mode` 仅 `hybrid` 走双通道，其他值按 `keyword`；`top_k_count` 缺省取应用配置 `rag_top_k` |
 | 提示词 | 同编码的项目提示词覆盖全局提示词；模板占位符保存期校验，未登记直接拒绝 |
-| 工具 | 内置 6 个工具不可删、不可改编码；工具不在请求体里点名，服务端下发启用工具声明由模型自行决定调用 |
+| 工具 | 内置 7 个工具不可删、不可改编码；工具不在请求体里点名，服务端下发启用工具声明由模型自行决定调用 |
 | 菜单与权限目录 | `page` 行承载页面权限码，`action` 行只登记权限码不进导航；隐藏页仍下发以便深链可达 |
 | AI 对话 | `@` 引用两类来源（素材库与历史会话）；引用文档须为本项目或全局库，跨项目返回 `ERR_FORBIDDEN` |
 | 创作规划 | 大纲节点 `node_type_code` 取 `volume` / `arc` / `storyBlock` / `chapter`；父子成环与「有子节点不可删」由 service 校验 |
 | 连续性 | 事实复核不允许退回 `candidate`；一章一条摘要由 `(project_ulid, chapter_ulid)` 先查后写保证 |
+| 正文实体 | 偏移按 rune 左闭右开；抽取默认写回并整章覆盖；伏笔回填只补空字段并推进 `planned→planted→echoed` |
+| 拆书资产 | 运行状态 `queued/running/succeeded/failed/canceled/paused`；章节明细按章一行；创作资产不随项目删除，应用文风资产覆盖目标项目 `style_text`（截断 1000 字） |
 | 模型生态 | 供应商承载网关与凭据，模型是授权最小单位；管理员（含 `*`）可见全部启用模型，其余按角色授权与用户直授并集过滤 |
 | 用量与运行状态 | 日期格式 `YYYY-MM-DD`，缺省近 14 天，起止倒置自动纠正；`success_rate_value` 取 0–1 |
 | 系统管理 | 用户与邮箱唯一；内置角色 `admin` / `user` 不可删、不可改编码；审计的 `trace_id` 精确匹配，`action_code` 与 `keyword_text` 走全文匹配 |

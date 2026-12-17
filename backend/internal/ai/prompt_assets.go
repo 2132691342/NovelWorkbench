@@ -1,6 +1,6 @@
-// 本文件定义内置提示词资产：4 个创作流程 × 2 份任务提示词 = 8 条，全部是 command 类。
+// 本文件定义内置提示词资产：9 个创作流程共 22 条任务提示词，全部是 command 类。
 // 刻意保持少而清晰：作者要能一眼看懂每个 /命令 干什么，而不是在几十条方法论里挑。
-// 复杂流程交给工作流引擎编排，提示词只负责「这一单活怎么干」；身份不再内置，见 prompt_base.go。
+// 复杂流程交给工作流与拆书引擎编排，提示词只负责「这一单活怎么干」；身份不再内置，见 prompt_base.go。
 
 package ai
 
@@ -33,7 +33,7 @@ type BuiltinDomain struct {
 }
 
 // builtinDomainList 内置流程清单，按创作作业顺序排列：
-// 选题立项 → 开书规划 → 角色设定 → 写正文 → 修问题 → 质检 → 拆书萃取 → 改编转化。
+// 选题立项 → 开书规划 → 角色设定 → 写正文 → 修问题 → 质检 → 拆书萃取 → 拆书流水线 → 改编转化。
 var builtinDomainList = []BuiltinDomain{
 	domainMarket,
 	domainPlan,
@@ -42,6 +42,7 @@ var builtinDomainList = []BuiltinDomain{
 	domainRevise,
 	domainCheck,
 	domainDeconstruct,
+	domainBreakdown,
 	domainAdapt,
 }
 

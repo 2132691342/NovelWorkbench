@@ -20,12 +20,15 @@ type ChapterService struct {
 	chapterRepo *repo.ChapterRepo // 章节仓储
 	volumeRepo  *repo.VolumeRepo  // 卷仓储
 	projectRepo *repo.ProjectRepo // 项目仓储（归属校验）
+	settingRepo *repo.SettingRepo // 应用配置仓储（工艺规则覆盖值）
 	db          *gorm.DB          // 事务入口
 }
 
 // NewChapterService 构造章节服务。
-func NewChapterService(chapterRepo *repo.ChapterRepo, volumeRepo *repo.VolumeRepo, projectRepo *repo.ProjectRepo, db *gorm.DB) *ChapterService {
-	return &ChapterService{chapterRepo: chapterRepo, volumeRepo: volumeRepo, projectRepo: projectRepo, db: db}
+func NewChapterService(chapterRepo *repo.ChapterRepo, volumeRepo *repo.VolumeRepo,
+	projectRepo *repo.ProjectRepo, settingRepo *repo.SettingRepo, db *gorm.DB) *ChapterService {
+	return &ChapterService{chapterRepo: chapterRepo, volumeRepo: volumeRepo, projectRepo: projectRepo,
+		settingRepo: settingRepo, db: db}
 }
 
 // Create 创建章节（排序号取项目内最大值 +1，状态默认 draft）。
@@ -137,6 +140,7 @@ func (s *ChapterService) Delete(ctx context.Context, userULID string, req *domai
 	return repo.WithTx(s.db, func(tx *gorm.DB) error {
 		txChapter := repo.NewChapterRepo(tx)
 		txProject := repo.NewProjectRepo(tx)
+		txEntity := repo.NewEntityRepo(tx)
 		chapter, err := txChapter.GetByULID(ctx, req.ChapterULID)
 		if err != nil {
 			return err
@@ -148,6 +152,9 @@ func (s *ChapterService) Delete(ctx context.Context, userULID string, req *domai
 			return err
 		}
 		if err := txChapter.DeleteSnapshotsByChapter(ctx, req.ChapterULID); err != nil {
+			return err
+		}
+		if err := txEntity.DeleteByChapter(ctx, req.ChapterULID); err != nil {
 			return err
 		}
 		if err := txChapter.Delete(ctx, req.ChapterULID); err != nil {
@@ -340,7 +347,7 @@ func (s *ChapterService) Check(ctx context.Context, userULID string, req *domain
 			return domain.ChapterCheckVO{}, err
 		}
 	}
-	report := check.Analyze(contentText)
+	report := check.AnalyzeWithRules(contentText, craftRuleSetOf(ctx, s.settingRepo))
 	vo := domain.ChapterCheckVO{
 		WordCount: report.WordCount, ParagraphCount: report.ParagraphCount,
 		DialogueRatio: report.DialogueRatio, DashCount: report.DashCount,

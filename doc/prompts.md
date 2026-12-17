@@ -1,10 +1,10 @@
 # 提示词资产
 
-内置任务提示词 = **8 个创作流程 × 2 条 = 16 条**，全部是 `command` 类，不内置身份提示词。注入顺序与占位符规则见 [ai.md](ai.md)；多步编排见 [workflow.md](workflow.md)。
+内置任务提示词 = **9 个创作流程共 22 条**（8 个流程各 2 条 + 拆书流水线 6 条），全部是 `command` 类，不内置身份提示词。注入顺序与占位符规则见 [ai.md](ai.md)；多步编排见 [workflow.md](workflow.md)。
 
 ## 1. 流程与清单
 
-`builtinDomainList`（`backend/internal/ai/prompt_assets.go`）按创作作业顺序排列八个流程，每个流程在独立文件里定义：
+`builtinDomainList`（`backend/internal/ai/prompt_assets.go`）按创作作业顺序排列九个流程，每个流程在独立文件里定义：
 
 | 流程编码 | 流程名 | 排序 | 文件 |
 | --- | --- | --- | --- |
@@ -33,6 +33,12 @@
 | `summary` | 章节摘要 | `check` | `other` | 80 | 482 | 写作台「AI 梗概」、`chapter_draft` 摘要步骤 |
 | `deconstruct_chapter` | 章节拆解 | `deconstruct` | `other` | 90 | 1728 | 提示词库、`/` 菜单 |
 | `deconstruct_opening` | 开篇拆解 | `deconstruct` | `other` | 100 | 2002 | 提示词库、`/` 菜单 |
+| `breakdown_character` | 人物档案拆解 | `breakdown` | `other` | 111 | 335 | 拆书流水线汇总 |
+| `breakdown_structure` | 结构节拍拆解 | `breakdown` | `other` | 112 | 309 | 拆书流水线汇总 |
+| `breakdown_style` | 文风画像提炼 | `breakdown` | `other` | 113 | 349 | 拆书流水线汇总 |
+| `breakdown_craft` | 创作技巧提炼 | `breakdown` | `other` | 114 | 321 | 拆书流水线汇总 |
+| `breakdown_worldview` | 世界观分析 | `breakdown` | `other` | 115 | 313 | 拆书流水线汇总 |
+| `breakdown_overall` | 全貌评估 | `breakdown` | `other` | 116 | 310 | 拆书流水线汇总 |
 | `to_short_drama` | 转短剧剧本 | `adapt` | `write` | 110 | 1684 | 提示词库、`/` 菜单 |
 | `to_storyboard` | 转分镜提示词 | `adapt` | `other` | 120 | 2032 | 提示词库、`/` 菜单 |
 
@@ -58,6 +64,12 @@
 | `summary` | 四段事实摘要、只写明信息、人物状态具体化、专名照抄 |
 | `deconstruct_chapter` | 八维拆解（场景功能、冲突五格、信息投放、钩子七类、爽点十二类与密度、对白功能、情绪曲线、技法 S/A/B/C 分级）、一页配方 |
 | `deconstruct_opening` | 前 300 字句群级功能标签、第一章得失账、前三章承诺—兑现率、弃书风险七查、量化快线、开篇工程手法清单 |
+| `breakdown_character` | 主要人物表七列、人物功能分工、关系网、三条可复用人物模板（原型/硬约束/执行模板/反面典型） |
+| `breakdown_structure` | 节拍表五列、钩子链与断章分布、爽点节奏、三条可复用结构模板 |
+| `breakdown_style` | 文风特征（句长/人称/对话占比/描写偏好/禁用表达）、三段式文风画像（硬约束/执行模板/反面典型）、迁移建议 |
+| `breakdown_craft` | 技巧清单五列（含 S/A/B/C 迁移级别）、桥段/视角/对话/悬念占比与节奏、典型例句、落地改法 |
+| `breakdown_worldview` | 四层揭示表、力量阶梯五列、规则三列（规则/边界/代价）、设定投放节奏 |
+| `breakdown_overall` | 作品定位、结构与节奏评估、优势/劣势清单、可借鉴结论、综合评分与口径 |
 | `to_short_drama` | 信息视觉化五级阶梯、爽点切集与单集七项契约、卡点七型不重样、冷开登记、剧本格式要素、台词口径（字数与可表演性两关） |
 | `to_storyboard` | 换镜判据与碎镜合并、镜头数与时长换算、景别/角度/运镜/焦距/光线词表、对话机位三选一、提示词七段结构与帧率指令 |
 

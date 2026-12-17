@@ -86,6 +86,15 @@ var builtinToolList = []BuiltinTool{
 			{ParamName: "query_text", ParamLabel: "检索词", RequiredFlag: true, DescriptionText: "要查的设定或名词"},
 		},
 	},
+	{
+		ToolCode:        "entity_extract",
+		ToolName:        "正文实体识别",
+		DescriptionText: "识别正文中出现的角色、地点、物品、规则与事件，返回名称、类型与偏移区间，可写回实体提及表",
+		SortOrder:       70,
+		ParamList: []ToolParam{
+			{ParamName: "content_text", ParamLabel: "正文", DescriptionText: "待识别正文，留空则取当前章节"},
+		},
+	},
 }
 
 // BuiltinTools 返回全部内置工具定义（只读副本）。

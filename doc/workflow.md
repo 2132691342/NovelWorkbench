@@ -21,9 +21,9 @@
 
 | 模板编码 | 名称 | 排序 | 步骤序列 |
 | --- | --- | --- | --- |
-| `chapter_draft` | 逐章成稿 | 10 | 写正文(`draft`,`chapter`) → 量化体检(`check`) → 按问题修订(`revise`,`polish`,`skip_when_pass`) → AI 复审(`review`,`review`) → 人工审核(`human_review`) → 定稿入库(`apply`) → 生成摘要(`summary`,`summary`) |
-| `chapter_polish` | 存量打磨 | 20 | 润色改写(`draft`,`polish`) → 量化体检(`check`) → 按问题修订(`revise`,`polish`,`skip_when_pass`) → 人工审核(`human_review`) → 定稿入库(`apply`) |
-| `chapter_deai` | 批量去 AI 味 | 30 | 去 AI 味改写(`draft`,`deai`) → 量化体检(`check`) → 人工抽检(`human_review`) → 定稿入库(`apply`) |
+| `chapter_draft` | 逐章成稿 | 10 | 写正文(`draft`,`chapter`) → 量化体检(`check`) → 按问题修订(`revise`,`polish`,`skip_when_pass`) → AI 复审(`review`,`review`) → 人工审核(`human_review`) → 定稿入库(`apply`) → 生成摘要(`summary`,`summary`) → 实体抽取(`extract`) |
+| `chapter_polish` | 存量打磨 | 20 | 润色改写(`draft`,`polish`) → 量化体检(`check`) → 按问题修订(`revise`,`polish`,`skip_when_pass`) → 人工审核(`human_review`) → 定稿入库(`apply`) → 实体抽取(`extract`) |
+| `chapter_deai` | 批量去 AI 味 | 30 | 去 AI 味改写(`draft`,`deai`) → 量化体检(`check`) → 人工抽检(`human_review`) → 定稿入库(`apply`) → 实体抽取(`extract`) |
 
 `SeedDefaults` 按 `template_code` 同步：不存在则插入（`builtin_flag=true`）；存在且 `step_schema_json`、名称、说明任一不同则覆盖三者与排序号。**模板结构由代码定义**，数据库里的旧模板不会与执行引擎错配。
 
@@ -34,12 +34,13 @@
 | 编码 | 常量 | 执行者 | 作用 | 消耗模型 |
 | --- | --- | --- | --- | --- |
 | `draft` | `WorkflowStepTypeDraft` | AI | 取提示词 + 上下文，生成正文写入 `candidate_text` | ✅ |
-| `check` | `WorkflowStepTypeCheck` | 服务端 | `ai/check.Analyze` 确定性体检，产出分数与结论 | — |
+| `check` | `WorkflowStepTypeCheck` | 服务端 | `ai/check.AnalyzeWithRules` 确定性体检（含工艺规则库覆盖值），产出分数与结论 | — |
 | `revise` | `WorkflowStepTypeRevise` | AI | 与 `draft` 同一条代码路径，`skip_when_pass=true` 时达标跳过 | ✅ |
 | `review` | `WorkflowStepTypeReview` | AI | 输出严格 JSON 结论（`parseReviewVerdict` 容错） | ✅ |
 | `human_review` | `WorkflowStepTypeHumanReview` | 人 | 阻塞运行，等待通过或退回 | — |
 | `summary` | `WorkflowStepTypeSummary` | AI | 生成摘要写入 `chapter_summaries`（`pending`） | ✅ |
 | `apply` | `WorkflowStepTypeApply` | 服务端 | 候选正文写回章节（覆盖前留快照） | — |
+| `extract` | `WorkflowStepTypeExtract` | 服务端 | 章节当前正文实体抽取（词表匹配），写回 `entity_mentions`；未配置仓储时跳过不阻断 | — |
 
 步骤定义 `WorkflowStepDefDTO` 字段：`step_type_code`、`step_name`、`prompt_code`、`max_attempts`、`skip_when_pass`、`human_gate_flag`。执行器按 `step_type_code` 分支，`prompt_code` 为空时回退到运行参数或默认编码（`firstNonEmpty(stepDef.PromptCode, params.DraftPromptCode, "chapter")`）。`max_attempts` 与 `human_gate_flag` 是模板上的声明字段：执行器不按 `max_attempts` 自动重试（失败即 `failRun`，重试走 `POST /workflow/run/retry`），门禁判定只看 `step_type_code == human_review` 与 `review_gate_flag`；落库的 `attempt_count` 恒为 1。
 

@@ -2,7 +2,7 @@
 
 平台管理（认证、用户、角色、菜单、审计、配置、通知、任务中心）见 [platform.md](platform.md)；AI 子系统内部结构见 [ai.md](ai.md)，工作流见 [workflow.md](workflow.md)，提示词资产清单见 [prompts.md](prompts.md)，表结构见 [database.md](database.md)，接口清单见 [endpoints.md](endpoints.md)。
 
-所有创作数据以 `project_ulid` 归属，归属校验统一走 `service/project_service.go` 的 `mustOwnProject`：项目不存在返回 `ERR_NOT_FOUND`，非本人返回 `ERR_FORBIDDEN`。以下 14 个模块按业务顺序排列。
+所有创作数据以 `project_ulid` 归属，归属校验统一走 `service/project_service.go` 的 `mustOwnProject`：项目不存在返回 `ERR_NOT_FOUND`，非本人返回 `ERR_FORBIDDEN`。以下 16 个模块按业务顺序排列（含正文实体识别与拆书流水线/创作资产）。
 
 ## 1. 项目、卷与章节
 
@@ -19,6 +19,7 @@
 | `chapters` | `chapter_ulid`(CHP_)、`project_ulid`、`volume_ulid`、`chapter_name`、`chapter_order`、`content_text`、`summary_text`、`word_count`、`chapter_status`(draft/revised/locked) |
 | `chapter_snapshots` | `snapshot_ulid`(SNP_)、`chapter_ulid`、`content_text`、`snapshot_type`(manual)、`change_note` |
 | `word_count_stats` | `word_stat_ulid`(WCS_)、`project_ulid`、`stat_date`、`word_delta`、`ai_word_delta` |
+| `entity_mentions` | `mention_ulid`(ENT_)、`project_ulid`、`chapter_ulid`、`surface_text`、`entity_type_code`、`entity_ulid`、`start_offset`、`end_offset`、`confidence_value`、`source_quote_text` |
 
 接口：`POST /project/create|update|delete|list`、`GET /project/detail/:ProjectULID`、`GET /project/tree/:ProjectULID`、`POST /volume/create|update|delete`、`POST /chapter/create|update|delete`、`GET /chapter/detail/:ChapterULID`、`POST /chapter/check`、`GET /chapter/snapshot/list/:ChapterULID`、`POST /chapter/snapshot/create|restore`、`POST /project/bootstrap/plan|apply`。
 
@@ -188,7 +189,7 @@ SSE 协议由 `api/chat_api.go` 的 `sseChatWriter` 实现：`data: {json}\n\n`�
 
 **职责**
 
-可编辑的提示词资产：`command` 类由 `/编码` 单次触发（内置 16 条），`system` 类作为整段会话的身份提示词（仅自建）。二者都以系统级消息注入。
+可编辑的提示词资产：`command` 类由 `/编码` 单次触发（内置 22 条），`system` 类作为整段会话的身份提示词（仅自建）。二者都以系统级消息注入。
 
 **数据与接口**
 
@@ -198,7 +199,7 @@ SSE 协议由 `api/chat_api.go` 的 `sseChatWriter` 实现：`data: {json}\n\n`�
 
 **实现要点**
 
-`service/prompt_service.go`：`SeedDefaults` 先 `dropRetiredBuiltins`（编码不在当前清单或种类不是 `command` 的内置行删除），再按 `ai.BuiltinDomains()` 的 8 个流程 × 2 条播种：`market`（`topic_eval`、`book_package`）、`plan`（`outline`、`chapter_plan`）、`character`（`character_card`、`world_rule`）、`draft`（`chapter`、`continue`）、`revise`（`polish`、`deai`）、`check`（`review`、`summary`）、`deconstruct`（`deconstruct_chapter`、`deconstruct_opening`）、`adapt`（`to_short_drama`、`to_storyboard`）。`seedOne` 以 `ai.PromptAssetHash` 指纹判断：缺失插入，指纹变化且 `customized_flag=false` 覆盖正文，作者改过则保留。
+`service/prompt_service.go`：`SeedDefaults` 先 `dropRetiredBuiltins`（编码不在当前清单或种类不是 `command` 的内置行删除），再按 `ai.BuiltinDomains()` 的 9 个流程共 22 条播种：`market`（`topic_eval`、`book_package`）、`plan`（`outline`、`chapter_plan`）、`character`（`character_card`、`world_rule`）、`draft`（`chapter`、`continue`）、`revise`（`polish`、`deai`）、`check`（`review`、`summary`）、`deconstruct`（`deconstruct_chapter`、`deconstruct_opening`）、`breakdown`（`breakdown_character`、`breakdown_structure`、`breakdown_style`、`breakdown_craft`、`breakdown_worldview`、`breakdown_overall`）、`adapt`（`to_short_drama`、`to_storyboard`）。`seedOne` 以 `ai.PromptAssetHash` 指纹判断：缺失插入，指纹变化且 `customized_flag=false` 覆盖正文，作者改过则保留。
 
 `Save`：作用域缺省 `global`；项目作用域必须带 `project_ulid` 且经 `mustProjectAccess`（只校验项目存在，不校验创建者）；`validatePromptPlaceholders` 要求占位符都在 `ai.BuiltinPlaceholders`（`user_input`/`chapter_content`/`context`/`prompt_code`）内；`command` 编码不得占用写作台保留动作 `help/clear/new/attach/copy/check/focus/snapshot`（`domain.IsReservedActionCode`）；同作用域同项目编码唯一，冲突 `ERR_CONFLICT`；内置行不允许改编码、作用域与种类，保存时用指纹比对回写 `customized_flag`。
 
@@ -206,7 +207,7 @@ SSE 协议由 `api/chat_api.go` 的 `sseChatWriter` 实现：`data: {json}\n\n`�
 
 **取舍**
 
-提示词做成数据而不是代码：作者不发版就能调，代价是占位符一致性与编码唯一性必须在保存期校验。作用域覆盖让「全局默认 + 项目特化」成立，代价是列表必须显式标注被覆盖。项目提示词的访问只看项目存在，同项目协作者都能维护，是刻意的协作放宽。内置资产只保留 16 条任务提示词、身份提示词不内置：作者要固定风格需自建 `system` 行，库内没有身份提示词时兜底 `ai.BaseSystemPrompt`，保证系统消息非空。多步骤编排交给工作流，提示词只描述单次任务。
+提示词做成数据而不是代码：作者不发版就能调，代价是占位符一致性与编码唯一性必须在保存期校验。作用域覆盖让「全局默认 + 项目特化」成立，代价是列表必须显式标注被覆盖。项目提示词的访问只看项目存在，同项目协作者都能维护，是刻意的协作放宽。内置资产只保留 22 条任务提示词、身份提示词不内置：作者要固定风格需自建 `system` 行，库内没有身份提示词时兜底 `ai.BaseSystemPrompt`，保证系统消息非空。多步骤编排交给工作流，提示词只描述单次任务。
 
 ## 9. 工具系统
 
@@ -222,7 +223,7 @@ SSE 协议由 `api/chat_api.go` 的 `sseChatWriter` 实现：`data: {json}\n\n`�
 
 **实现要点**
 
-`ai/builtin_tools.go` 定义 6 个内置工具与 `ContentHash`：`chapter_check`、`deai_scan`、`chapter_digest`（参数 `content_text`、`max_sentences`）、`character_scan`、`foreshadow_scan`、`lore_lookup`（参数 `query_text` 必填）。`service/tool_service.go` 的 `SeedDefaults`：按编码查缺补插；指纹变化且未自改则覆盖名称/说明/参数/排序；已下线编码删除。`Save` 编码唯一、内置不允许改编码、按名称/说明/参数比对回写 `customized_flag`；`Delete` 拒绝内置。`Invoke`：取工具 → 校验启用 → `resolveContent`（显式正文 > 指定章节（校验项目归属）> `ERR_INVALID_PARAM`）→ `execute` 分发，结果统一截断到 `toolResultMaxRunes=4000` 并回填耗时与 `metric_map`。
+`ai/builtin_tools.go` 定义 7 个内置工具与 `ContentHash`：`chapter_check`、`deai_scan`、`chapter_digest`（参数 `content_text`、`max_sentences`）、`character_scan`、`foreshadow_scan`、`lore_lookup`（参数 `query_text` 必填）、`entity_extract`（正文实体识别）。`service/tool_service.go` 的 `SeedDefaults`：按编码查缺补插；指纹变化且未自改则覆盖名称/说明/参数/排序；已下线编码删除。`Save` 编码唯一、内置不允许改编码、按名称/说明/参数比对回写 `customized_flag`；`Delete` 拒绝内置。`Invoke`：取工具 → 校验启用 → `resolveContent`（显式正文 > 指定章节（校验项目归属）> `ERR_INVALID_PARAM`）→ `execute` 分发，结果统一截断到 `toolResultMaxRunes=4000` 并回填耗时与 `metric_map`。
 
 `service/tool_executor.go`：`chapter_check`/`deai_scan` 复用 `ai/check.Analyze`；`chapter_digest` 取每段首句（默认 8 句、上限 30）加章末句；`character_scan` 统计角色姓名与逗号分隔别名在正文的出现次数，并提示缺席主角；`foreshadow_scan` 用中文双字片段粗匹配未回收伏笔（`hook_status_code` 为 `open`/`planted`/空），放置超 `toolHookStaleDays=30` 天提示优先回收；`lore_lookup` 按关键词查设定、`stripHTMLTags` 后截断 300 字、最多 `toolLoreLookupLimit=5` 条。
 
@@ -324,7 +325,45 @@ SSE 协议由 `api/chat_api.go` 的 `sseChatWriter` 实现：`data: {json}\n\n`�
 
 探测失败不影响接口本身：`Status` 永远返回 200 与完整清单，与 `/health`（只回存活）、`/ready`（Ping PostgreSQL，失败返回 `ERR_STORAGE`）分工不同。并发探测把总延迟压到最慢一项，代价是每次刷新同时打六个外部依赖，因此前端坚持手动刷新、不轮询。只给三态而不做更细的错误分类，是让运维一眼看出「能不能用」；没有历史与告警。
 
-## 14. 发布导出
+## 14. 正文实体识别
+
+**职责**
+
+把正文里出现的角色、地点、物品、规则与事件识别成带 rune 偏移的区间索引（`entity_mentions`），供编辑器高亮、伏笔章节定位回填与对话工具共用。完整机制见 [entity.md](entity.md)。
+
+**数据与接口**
+
+`entity_mentions`：`mention_ulid`(ENT_)、`project_ulid`、`chapter_ulid`、`surface_text`、`entity_type_code`(character/world/rule/item/place/event/note)、`entity_ulid`、`start_offset`/`end_offset`(rune，左闭右开)、`confidence_value`、`source_quote_text`。
+
+接口：`POST /entity/extract`、`POST /entity/list`；工具 `entity_extract`；工作流步骤类型 `extract`。
+
+**实现要点**
+
+`service/entity_service.go` 的 `Extract`：`mustOwnProject` → 取章节（`content_text` 可覆盖）→ `buildEntityLexicon` 从角色卡（姓名 0.9 / 别名 0.75）与设定条目（跳过 `note`，0.9）装配词表 → `ai.ExtractEntityMentions` 最长名优先、非重叠匹配 → `use_model_flag` 为真时调用模型补齐未命中专名（`ai.ParseModelEntityItems` + `ai.MergeModelMentions`，置信度 0.6）→ `EntityRepo.ReplaceByChapter` 整章覆盖写回 → `backfillHookChapters` 用命中表面名回填伏笔的 `setup_chapter_ulid`/`payoff_chapter_ulid`（只补空字段并推进 `planned→planted→echoed`）。项目与章节删除时同事务清理提及。
+
+**取舍**
+
+词表优先、模型补充：规则结果可复现、零成本、失败降级，代价是词表外专名要靠模型开关或作者补角色卡。只记录区间与实体 ULID，不自动改写角色关系或时间事实账本。
+
+## 15. 拆书流水线与创作资产
+
+**职责**
+
+把一本书逐章拆解后汇总为人物、结构、文风、技巧、世界观与全貌六个维度，并沉淀为可跨项目复用的创作资产（`craft_assets`）。完整机制见 [breakdown.md](breakdown.md)。
+
+**数据与接口**
+
+`breakdown_runs`(BKR_)、`breakdown_chapters`(BKC_)、`craft_assets`(AST_)。接口：`POST /breakdown/run/create|list|pause|resume|cancel|retry`、`GET /breakdown/run/detail/:RunULID`、`POST /craft/asset/list|save|delete|apply`。
+
+**实现要点**
+
+`service/breakdown_service.go` 负责创建运行、列表、详情、暂停/继续/取消/重试与重启恢复；`breakdown_engine.go` 负责逐章并发拆解（并发 2、单章重试 2 次、已成功章节跳过）、六维汇总（拼接成功章节拆解后逐维调用 `breakdown_*` 提示词）与资产沉淀；`breakdown_asset_service.go` 负责资产 CRUD 与应用（文风资产写目标项目 `style_text`，其余记录应用计数）。执行器用 `activeSet` 去重，运行参数固化在 `config_json`。
+
+**取舍**
+
+产出为可读文本报告而非结构化图谱：便于作者直接阅读复制，代价是不能做维度间自动关联查询。资产不随源项目删除，来源字段是快照；文风应用直接覆盖目标项目 `style_text`（截断 1000 字）。
+
+## 16. 发布导出
 
 **职责**
 

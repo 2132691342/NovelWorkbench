@@ -88,6 +88,10 @@ func main() {
 		&domain.WorkflowTemplateDO{},
 		&domain.WorkflowRunDO{},
 		&domain.WorkflowStepDO{},
+		&domain.EntityMentionDO{},
+		&domain.BreakdownRunDO{},
+		&domain.BreakdownChapterDO{},
+		&domain.CraftAssetDO{},
 	); err != nil {
 		pkg.SLogger().Errorw("数据库迁移失败", "error", err)
 		os.Exit(1)
@@ -180,6 +184,8 @@ func main() {
 	knowledgeRepo := repo.NewKnowledgeRepo(db)
 	outlineRepo := repo.NewOutlineRepo(db)
 	continuityRepo := repo.NewContinuityRepo(db)
+	entityRepo := repo.NewEntityRepo(db)
+	breakdownRepo := repo.NewBreakdownRepo(db)
 	promptRepo := repo.NewPromptRepo(db)
 	menuRepo := repo.NewMenuRepo(db)
 	settingRepo := repo.NewSettingRepo(db)
@@ -207,6 +213,8 @@ func main() {
 		LoreRepo:       loreRepo,
 		OutlineRepo:    outlineRepo,
 		ContinuityRepo: continuityRepo,
+		EntityRepo:     entityRepo,
+		BreakdownRepo:  breakdownRepo,
 		ChatRepo:       chatRepo,
 		KnowledgeRepo:  knowledgeRepo,
 		ObjectRepo:     objectRepo,
@@ -214,12 +222,12 @@ func main() {
 		ManticoreTable: cfg.Manticore.TableChunks,
 	})
 	volumeService := service.NewVolumeService(volumeRepo, chapterRepo, projectRepo, db)
-	chapterService := service.NewChapterService(chapterRepo, volumeRepo, projectRepo, db)
+	chapterService := service.NewChapterService(chapterRepo, volumeRepo, projectRepo, settingRepo, db)
 	publishService := service.NewPublishService(projectRepo, volumeRepo, chapterRepo, userRepo)
 	characterService := service.NewCharacterService(characterRepo, projectRepo, db)
 	loreService := service.NewLoreService(loreRepo, projectRepo)
 	promptService := service.NewPromptService(promptRepo, projectRepo)
-	toolService := service.NewToolService(repo.NewToolRepo(db), projectRepo, chapterRepo, characterRepo, loreRepo, continuityRepo)
+	toolService := service.NewToolService(repo.NewToolRepo(db), projectRepo, chapterRepo, characterRepo, loreRepo, continuityRepo, entityRepo, settingRepo)
 	settingService := service.NewSettingService(settingRepo)
 	statsService := service.NewStatsService(statsRepo, projectRepo)
 
@@ -266,11 +274,16 @@ func main() {
 		providerService, aiClient, db)
 	// 对话是 AI 调用最频繁的入口：显式注入审计写入器，模型调用才能进链路时间线。
 	chatService.SetAuditRecorder(auditService)
+	entityService := service.NewEntityService(entityRepo, projectRepo, chapterRepo, characterRepo,
+		loreRepo, continuityRepo, providerService, aiClient)
 	workflowService := service.NewWorkflowService(repo.NewWorkflowRepo(db), projectRepo, chapterRepo,
-		volumeRepo, continuityRepo, characterRepo, loreRepo, outlineRepo, promptRepo,
-		promptService, providerService, aiClient, notificationService)
+		volumeRepo, continuityRepo, characterRepo, loreRepo, outlineRepo, promptRepo, entityRepo,
+		settingRepo, promptService, providerService, aiClient, notificationService)
 	// 步骤是后台链路，不经过 HTTP 中间件，必须显式注入审计写入器才能进链路时间线。
 	workflowService.SetAuditRecorder(auditService)
+	breakdownService := service.NewBreakdownService(breakdownRepo, projectRepo, chapterRepo,
+		promptService, providerService, aiClient, notificationService)
+	breakdownService.SetAuditRecorder(auditService)
 
 	// 内置资产与默认配置播种（幂等），失败视为启动期数据库异常，直接退出。
 	if err := toolService.SeedDefaults(ctx); err != nil {
@@ -311,6 +324,7 @@ func main() {
 	go auditService.RunRetentionJob(ctx)
 	// 上次停机时仍在执行的运行回到队列，避免任务永远卡在 running。
 	go workflowService.RecoverInterrupted(ctx)
+	go breakdownService.RecoverInterrupted(ctx)
 
 	// 知识库索引 worker：消费 RabbitMQ 完成文档索引，随 ctx 取消优雅退出。
 	knowledgeWorker := service.NewKnowledgeWorker(knowledgeRepo, objectRepo, mqRepo, jobRepo, projectRepo,
@@ -422,6 +436,8 @@ func main() {
 		LoginLogAPI:   api.NewLoginLogAPI(loginLogService),
 		JobAPI:        api.NewJobAPI(jobService),
 		WorkflowAPI:   api.NewWorkflowAPI(workflowService),
+		EntityAPI:     api.NewEntityAPI(entityService),
+		BreakdownAPI:  api.NewBreakdownAPI(breakdownService),
 	})
 
 	server := &http.Server{

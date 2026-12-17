@@ -9,13 +9,14 @@ import (
 	"strings"
 	"time"
 
+	"github.com/2132691342/NovelWorkbench/backend/internal/ai"
 	"github.com/2132691342/NovelWorkbench/backend/internal/ai/check"
 	"github.com/2132691342/NovelWorkbench/backend/internal/domain"
 	"github.com/2132691342/NovelWorkbench/backend/internal/pkg"
 )
 
-func (s *ToolService) runChapterCheck(contentText string) domain.ToolInvokeDTO {
-	report := check.Analyze(contentText)
+func (s *ToolService) runChapterCheck(ctx context.Context, contentText string) domain.ToolInvokeDTO {
+	report := check.AnalyzeWithRules(contentText, craftRuleSetOf(ctx, s.settingRepo))
 	var builder strings.Builder
 	builder.WriteString("【章节体检】\n")
 	builder.WriteString("字数 " + intToText(report.WordCount) + "，段落 " + intToText(int64(report.ParagraphCount)) +
@@ -43,8 +44,8 @@ func (s *ToolService) runChapterCheck(contentText string) domain.ToolInvokeDTO {
 }
 
 // runDeAIScan 去 AI 味扫描（复用体检的词面指标 + 结构指标）。
-func (s *ToolService) runDeAIScan(contentText string) domain.ToolInvokeDTO {
-	report := check.Analyze(contentText)
+func (s *ToolService) runDeAIScan(ctx context.Context, contentText string) domain.ToolInvokeDTO {
+	report := check.AnalyzeWithRules(contentText, craftRuleSetOf(ctx, s.settingRepo))
 	var builder strings.Builder
 	builder.WriteString("【去 AI 味扫描】\n")
 	builder.WriteString("零容忍词 " + intToText(int64(report.BannedWordCount)) + " 处，警示词 " +
@@ -264,4 +265,54 @@ func (s *ToolService) runLoreLookup(ctx context.Context, userULID, projectULID s
 	}
 	return domain.ToolInvokeDTO{ResultText: builder.String(),
 		MetricMap: map[string]string{"hit_count": intToText(int64(len(loreList)))}}
+}
+
+// runEntityExtract 对正文做实体识别：先规则词表匹配，结果按类型列出，可选写回实体提及表。
+func (s *ToolService) runEntityExtract(ctx context.Context, userULID, projectULID, chapterULID, contentText string) domain.ToolInvokeDTO {
+	if projectULID == "" {
+		return domain.ToolInvokeDTO{ResultText: "【正文实体识别】\n需要指定项目（project_ulid）。\n"}
+	}
+	if _, err := mustOwnProject(ctx, s.projectRepo, userULID, projectULID); err != nil {
+		return domain.ToolInvokeDTO{ResultText: "【正文实体识别】\n项目不存在或无权访问。\n"}
+	}
+	lexicon, err := buildEntityLexicon(ctx, s.characterRepo, s.loreRepo, projectULID)
+	if err != nil {
+		return domain.ToolInvokeDTO{ResultText: "【正文实体识别】\n词表读取失败：" + err.Error() + "\n"}
+	}
+	mentionList := ai.ExtractEntityMentions(contentText, lexicon)
+	var builder strings.Builder
+	builder.WriteString("【正文实体识别】\n")
+	if len(mentionList) == 0 {
+		builder.WriteString("未命中角色卡或设定中的名称/别名；可在正文中补充专名，或维护角色与设定条目。\n")
+	}
+	for i := range mentionList {
+		entityLabel := mentionList[i].EntityTypeCode
+		if mentionList[i].EntityULID != "" {
+			entityLabel += "·" + mentionList[i].EntityULID
+		}
+		builder.WriteString("- " + mentionList[i].SurfaceText + "（" + entityLabel + "，偏移 " +
+			intToText(int64(mentionList[i].StartOffset)) + "-" + intToText(int64(mentionList[i].EndOffset)) + "）\n")
+	}
+	if s.entityRepo != nil && chapterULID != "" && len(mentionList) > 0 {
+		doList := make([]domain.EntityMentionDO, 0, len(mentionList))
+		for i := range mentionList {
+			doList = append(doList, domain.EntityMentionDO{
+				MentionULID:     pkg.NewULID(domain.IDPrefixEntityMention),
+				ProjectULID:     projectULID,
+				ChapterULID:     chapterULID,
+				SurfaceText:     mentionList[i].SurfaceText,
+				EntityTypeCode:  mentionList[i].EntityTypeCode,
+				EntityULID:      mentionList[i].EntityULID,
+				StartOffset:     mentionList[i].StartOffset,
+				EndOffset:       mentionList[i].EndOffset,
+				ConfidenceValue: mentionList[i].ConfidenceValue,
+				SourceQuoteText: mentionList[i].SourceQuoteText,
+			})
+		}
+		if err := s.entityRepo.ReplaceByChapter(ctx, projectULID, chapterULID, doList); err != nil {
+			builder.WriteString("（实体提及写回失败：" + err.Error() + "）\n")
+		}
+	}
+	return domain.ToolInvokeDTO{ResultText: builder.String(),
+		MetricMap: map[string]string{"mention_count": intToText(int64(len(mentionList)))}}
 }

@@ -121,7 +121,7 @@
 | `visible_flag` / `enabled_flag` | 是否进导航 / 是否启用 |
 | `parent_ulid` / `sort_order` | 树形结构与同级排序 |
 
-`menuSeedList` 共 29 条：3 个分组（`group_project`、`group_platform`、`group_system`）、25 个页面、1 条动作节点 `action_model_write`。其中 5 条页面 `HiddenFlag: true`：`character`、`lore`、`knowledge`、`notes`（入口已并入素材库）与 `profile`（顶栏用户菜单进入）。它们不进导航，但必须登记——菜单即路由，不登记就没有路由，深链会落到 404。菜单上共登记 13 个不同权限码，覆盖 `domain/role.go` 除 `*` 之外的全部常量。播种阶段允许一条权限码落在多条菜单行上——`models` 页面与动作节点 `action_model_write` 都带 `system:model:manage`，权限目录由 `buildPermCatalog` 的 `seenPerm` 去重后只展示一次；但通过 `/menu/save` 手工登记时 `CountByPermCode` 会拒绝已被占用的权限码。
+`menuSeedList` 共 30 条：3 个分组（`group_project`、`group_platform`、`group_system`）、26 个页面（含「拆书与创作资产」`/craft`）、1 条动作节点 `action_model_write`。其中 5 条页面 `HiddenFlag: true`：`character`、`lore`、`knowledge`、`notes`（入口已并入素材库）与 `profile`（顶栏用户菜单进入）。它们不进导航，但必须登记——菜单即路由，不登记就没有路由，深链会落到 404。菜单上共登记 13 个不同权限码，覆盖 `domain/role.go` 除 `*` 之外的全部常量。播种阶段允许一条权限码落在多条菜单行上——`models` 页面与动作节点 `action_model_write` 都带 `system:model:manage`，权限目录由 `buildPermCatalog` 的 `seenPerm` 去重后只展示一次；但通过 `/menu/save` 手工登记时 `CountByPermCode` 会拒绝已被占用的权限码。
 
 ### 实现要点
 
@@ -202,6 +202,17 @@
 | `daily_word_goal` | `2000` | 100–100000 | 仅播种与设置页展示，后端当前无读取方 |
 | `audit_retention_days` | `30` | 1–365 | `AuditService.retentionDays` / `RunRetentionJob` |
 | `audit_purge_hour` | `3` | 0–23 | `AuditService.purgeHour`（本地时区整点） |
+| `craft_rule_hook_interval_words` | `500` | 50–5000 | 工艺规则：钩子间隔字数 |
+| `craft_rule_thrill_interval_words` | `300` | 50–5000 | 工艺规则：爽点间隔字数 |
+| `craft_rule_suspense_interval_words` | `1200` | 100–8000 | 工艺规则：悬念间隔字数 |
+| `craft_rule_paragraph_min_runes` | `40` | 10–200 | 工艺规则：叙事段最少字数 |
+| `craft_rule_paragraph_max_runes` | `120` | 40–500 | 工艺规则：叙事段最多字数 |
+| `craft_rule_surprise_word_per_words` | `3000` | 100–20000 | 工艺规则：惊喜词间隔字数 |
+| `craft_rule_golden_action_words` | `200` | 50–2000 | 工艺规则：开篇动作红线字数 |
+| `craft_rule_golden_hook_words` | `300` | 50–3000 | 工艺规则：开篇钩子红线字数 |
+| `craft_rule_golden_conflict_words` | `800` | 100–5000 | 工艺规则：开篇冲突红线字数 |
+| `craft_rule_breakpoint_percent` | `80` | 10–100 | 工艺规则：断章位置百分比 |
+| `craft_rule_dialogue_ratio_percent` | `25` | 0–100 | 工艺规则：对白占比下限百分数（内部按 0.25 计算） |
 
 | 接口 | 方法 | 权限码 |
 | --- | --- | --- |
@@ -214,6 +225,7 @@
 - `List` → `toSettingVO`：额外下发 `setting_value_type`（`int` / `bool` / `text`，取自 `settingTypeMap`）、`setting_default_text` 与 `setting_value_min` / `max`（取自 `settingRangeMap`），前端据此选控件并就地校验，键增删时前端无需改代码。
 - `Update`：`settingKeyAllowed` 白名单 → `strconv.Atoi` 要求整数 → `settingRangeMap` 校验区间 → `GetByKey` 确认存在 → `UpdateValue`，返回与列表同构的 VO 供前端替换草稿基准。
 - 读取侧两级回退：`resolveRAGTopK` 先读应用配置 `rag_top_k`（解析失败或非正数则忽略），再回落 `KnowledgeIndexConfig.RAGTopK`；审计留存读取失败时回落默认值（30 天 / 3 点）。
+- 工艺规则：`craftRuleSetOf` 先读公开规则文件 `configs/craft_rules.json`（`check.LoadRuleFile`），再用 `app_settings` 中 `craft_rule_*` 覆盖，构造 `check.RuleSet` 传给 `check.AnalyzeWithRules`；章节体检、工具与工作流体检共用同一入口。
 
 ### 取舍
 

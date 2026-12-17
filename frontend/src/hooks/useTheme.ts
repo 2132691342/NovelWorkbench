@@ -1,15 +1,15 @@
-// 主题切换：按应用状态切换根节点的明暗 class。
+// 主题切换：按应用状态与主题注册表把明暗与配色令牌写入根节点。
 import { watch } from 'vue'
 import { useAppStore } from '@/store/modules/app'
+import { applyTheme } from '@/theme/themes'
 
 export const useTheme = () => {
   const appStore = useAppStore()
 
   watch(
-    () => appStore.isDark,
-    (isDark) => {
-      document.documentElement.classList.toggle('dark', isDark)
-      document.documentElement.classList.toggle('light', !isDark)
+    () => [appStore.isDark, appStore.themeCode] as const,
+    ([isDark, themeCode]) => {
+      applyTheme(themeCode, isDark)
     },
     { immediate: true }
   )

@@ -1,0 +1,13 @@
+{
+  "hook_interval_words": 500,
+  "thrill_interval_words": 300,
+  "suspense_interval_words": 1200,
+  "paragraph_min_runes": 40,
+  "paragraph_max_runes": 120,
+  "surprise_word_per_words": 3000,
+  "golden_action_words": 200,
+  "golden_hook_words": 300,
+  "golden_conflict_words": 800,
+  "breakpoint_percent": 80,
+  "dialogue_ratio_percent": 25
+}

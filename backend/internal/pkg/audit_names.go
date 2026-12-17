@@ -88,6 +88,19 @@ var auditActionNameMap = map[string]string{
 	"workflow/run/resume":      "继续工作流",
 	"workflow/run/cancel":      "取消工作流",
 	"workflow/run/retry":       "重试工作流",
+	// 拆书与创作资产
+	"breakdown/run/create": "创建拆书运行",
+	"breakdown/run/list":   "查看拆书列表",
+	"breakdown/run/pause":  "暂停拆书运行",
+	"breakdown/run/resume": "继续拆书运行",
+	"breakdown/run/cancel": "取消拆书运行",
+	"breakdown/run/retry":  "重试拆书运行",
+	"craft/asset/list":     "查看创作资产",
+	"craft/asset/save":     "保存创作资产",
+	"craft/asset/delete":   "删除创作资产",
+	"craft/asset/apply":    "应用创作资产",
+	"entity/extract":       "正文实体抽取",
+	"entity/list":          "查看正文实体",
 	// 管理端
 	"admin/user/list":           "查看用户列表",
 	"admin/user/create":         "创建用户",
@@ -140,6 +153,19 @@ var auditStepNameMap = map[string]string{
 	"check":        "量化体检",
 	"apply":        "定稿入库",
 	"human_review": "人工审核",
+	"extract":      "实体抽取",
+}
+
+// auditBreakdownNameMap 拆书流程动作码 → 中文动作名（breakdown/<维度> 前缀）。
+var auditBreakdownNameMap = map[string]string{
+	"chapter":   "章节拆解",
+	"character": "人物档案",
+	"structure": "结构节拍",
+	"style":     "文风画像",
+	"craft":     "创作技巧",
+	"worldview": "世界观分析",
+	"overall":   "全貌评估",
+	"opening":   "开篇拆解",
 }
 
 // AuditActionNameOf 返回动作码对应的中文动作名；未登记时返回空串，由调用方回落到动作码。
@@ -160,6 +186,12 @@ func AuditActionNameOf(actionCode string) string {
 				}
 				return name
 			}
+		}
+	}
+	// 拆书步骤：breakdown/<维度>（汇总维度与章节拆解的模型调用）
+	if dimensionCode, ok := strings.CutPrefix(code, "breakdown/"); ok {
+		if name, found := auditBreakdownNameMap[dimensionCode]; found {
+			return "拆书：" + name
 		}
 	}
 	return ""

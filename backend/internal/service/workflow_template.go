@@ -32,6 +32,7 @@ var workflowTemplateSeedList = []workflowTemplateSeed{
 			{StepTypeCode: domain.WorkflowStepTypeHumanReview, StepName: "人工审核", HumanGateFlag: true},
 			{StepTypeCode: domain.WorkflowStepTypeApply, StepName: "定稿入库"},
 			{StepTypeCode: domain.WorkflowStepTypeSummary, StepName: "生成摘要", PromptCode: "summary", MaxAttempts: 1},
+			{StepTypeCode: domain.WorkflowStepTypeExtract, StepName: "实体抽取"},
 		},
 	},
 	{
@@ -45,6 +46,7 @@ var workflowTemplateSeedList = []workflowTemplateSeed{
 			{StepTypeCode: domain.WorkflowStepTypeRevise, StepName: "按问题修订", PromptCode: "polish", MaxAttempts: 1, SkipWhenPass: true},
 			{StepTypeCode: domain.WorkflowStepTypeHumanReview, StepName: "人工审核", HumanGateFlag: true},
 			{StepTypeCode: domain.WorkflowStepTypeApply, StepName: "定稿入库"},
+			{StepTypeCode: domain.WorkflowStepTypeExtract, StepName: "实体抽取"},
 		},
 	},
 	{
@@ -57,6 +59,7 @@ var workflowTemplateSeedList = []workflowTemplateSeed{
 			{StepTypeCode: domain.WorkflowStepTypeCheck, StepName: "量化体检"},
 			{StepTypeCode: domain.WorkflowStepTypeHumanReview, StepName: "人工抽检", HumanGateFlag: true},
 			{StepTypeCode: domain.WorkflowStepTypeApply, StepName: "定稿入库"},
+			{StepTypeCode: domain.WorkflowStepTypeExtract, StepName: "实体抽取"},
 		},
 	},
 }
